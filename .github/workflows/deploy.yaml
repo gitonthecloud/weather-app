@@ -43,10 +43,16 @@ jobs:
         run: echo "${{ secrets.AWS_DEPLOY_ROLE_ARN }}"
       - uses: actions/checkout@v4
       - uses: aws-actions/setup-sam@v2
+
+      - name: Before
+        run: aws sts get-caller-identity || true
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-southeast-2
+      - name: After
+        run: aws sts get-caller-identity
+
       - run: sam build
       - run: >
           sam deploy
