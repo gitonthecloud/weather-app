@@ -58,7 +58,7 @@ jobs:
           echo "Role length: ${#ROLE}"
         env:
           ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-southeast-2
