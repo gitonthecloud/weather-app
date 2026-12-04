@@ -30,6 +30,14 @@ jobs:
         run: |
           echo "Repository: ${{ github.repository }}"
           echo "Ref: ${{ github.ref }}"
+      - name: Verify role ARN secret exists
+        run: |
+          if [ -z "${{ secrets.AWS_DEPLOY_ROLE_ARN }}" ]; then
+            echo "SECRET MISSING"
+            exit 1
+          else
+            echo "SECRET PRESENT"
+          fi
       - name: Show role ARN
         run: echo "${{ secrets.AWS_DEPLOY_ROLE_ARN }}"
       - uses: actions/checkout@v4
