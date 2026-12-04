@@ -26,6 +26,12 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - name: Show repository context
+        run: |
+          echo "Repository: ${{ github.repository }}"
+          echo "Ref: ${{ github.ref }}"
+      - name: Show role ARN
+        run: echo "${{ secrets.AWS_DEPLOY_ROLE_ARN }}"
       - uses: actions/checkout@v4
       - uses: aws-actions/setup-sam@v2
       - uses: aws-actions/configure-aws-credentials@v4
