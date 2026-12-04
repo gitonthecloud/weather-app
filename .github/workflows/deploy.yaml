@@ -58,6 +58,29 @@ jobs:
           echo "Role length: ${#ROLE}"
         env:
           ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+
+      - name: Show OIDC claims
+        shell: bash
+        run: |
+          TOKEN=$(curl -s \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
+            | python3 -c "import sys,json; print(json.load(sys.stdin)['value'])")
+
+          PAYLOAD=$(echo "$TOKEN" | cut -d '.' -f2)
+
+          python3 <<'PY'
+          import base64, json, os
+    
+          payload = os.environ["PAYLOAD"]
+          payload += "=" * (-len(payload) % 4)
+    
+          decoded = json.loads(base64.urlsafe_b64decode(payload))
+          print(json.dumps(decoded, indent=2))
+          PY
+          env:
+            PAYLOAD: ${{ env.PAYLOAD }}
+
       - uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: arn:aws:iam::770720449903:role/weather-app-github-deploy
