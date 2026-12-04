@@ -1,0 +1,264 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Small event-driven weather data pipeline
+
+Parameters:
+
+  # Defines a parameter for receiving alerts in email. Will be prompted for value
+  # during deployment.
+  AlertEmail:
+    Type: String
+    Description: Email address for alarm notifications
+
+# Defines shared defaults
+# For each lambda function in the template:
+# - run it with Python 3.12
+# - use ARM based processor - lower cost, better performance
+# - allocate 256 MB RAM
+# - runs up to 30 seconds before AWS terminates it
+# - defines environment variable, LOG_LEVEL=INFO
+Globals:
+  Function:
+    Runtime: python3.10
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 30
+    Environment:
+      Variables:
+        LOG_LEVEL: INFO
+
+Resources:
+
+  # Defines a S3 bucket called RawBucket
+  # - is created only after QueuePolicy exists
+  # - stores raw files
+  # - has an unique name
+  # - encrypts all uploaded objects
+  # - blocks public access unless explicitly authorised
+  # - automatically deletes files after 30 days
+  # - puts a message on IngestQueue whenever a S3 object is created
+  #   and the object’s key starts with “raw/”.
+  RawBucket:
+    Type: AWS::S3::Bucket
+    DependsOn: QueuePolicy
+    Properties:
+      BucketName: !Sub '${AWS::StackName}-raw-${AWS::AccountId}'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-raw-data
+            Status: Enabled
+            ExpirationInDays: 30
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt IngestQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: raw/
+
+  # Creates a SQS queue called DeadLetterQueue:
+  # - stores failed messages
+  # - acts as a dead letter queue (when referenced elsewhere)
+  # - retains messages for 14 days
+  # - allows continual operation and later troubleshooting
+  # This is a common best practice in AWS event-driven architecture
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  # Creates a SQS queue called IngestQueue:
+  # - When processing a message, hides it for 180 seconds (prevents duplicate
+  #   processing by other lambdas)
+  # - if processing fails 3 times, move the message to DeadLetterQueue
+  # Best practice: VisibilityTimeout > Timeout (Lambda’s)
+  IngestQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 180
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  # Creates a policy called QueuePolicy
+  # - attach it to IngestQueue
+  # - allows S3 bucket arn:aws:s3:::${AWS::StackName}-raw-${AWS::AccountId}
+  #   to send messages to IngestQueue, only if it belongs to the account
+  #   AWS::AccountId
+  # This is the key for S3-to-SQS integration. Without it, access / permission
+  # error would occur.
+  QueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref IngestQueue
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt IngestQueue.Arn
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:aws:s3:::${AWS::StackName}-raw-${AWS::AccountId}'
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  # Create a DynamoDB table called ReadingsTable
+  # - defines the primary keys and their definitions
+  # - each city can have multiple readings
+  # - each reading has an unique observation timestamp
+  # - records are organised first by city (partition key - HASH), then by time (sort
+  #   key - RANGE);
+  #   this is a common DynamoDB pattern because it facilitates efficient queries
+  #   such as “Give me the latest readings for Melbourne”
+  # - billing scaled automatically based on usage
+  ReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: city
+          AttributeType: S
+        - AttributeName: observed_at
+          AttributeType: S
+      KeySchema:
+        - AttributeName: city
+          KeyType: HASH
+        - AttributeName: observed_at
+          KeyType: RANGE
+
+  # Defines a lambda function called IngestFunction:
+  # - that resides in src/ingest directory
+  # - invokes the function handler from the file ingest(.py)
+  # - with write access granted for RawBucket
+  # - scheduled to run every 15 minutes using EventBridge (automated by AWS)
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/ingest/
+      Handler: ingest.handler
+      Environment:
+        Variables:
+          RAW_BUCKET: !Ref RawBucket
+          CITIES: 'Melbourne:-37.81:144.96,Sydney:-33.87:151.21,Brisbane:-27.47:153.03,Perth:-31.95:115.86'
+      Policies:
+        - S3WritePolicy:
+            BucketName: !Ref RawBucket
+      Events:
+        Schedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(15 minutes)
+
+  # Defines a lambda function called ProcessFunction:
+  # - that resides in src/process directory
+  # - invokes the function handler from the file process(.py)
+  # - granted with read access for S3 bucket “RawBucket” and write access for
+  #   DynamoDB table “ReadingsTable”
+  # - triggered to run by messages arriving in SQS queue “IngestQueue”, process
+  #   them in batches (up to 10 messages per batch), and retries failed messages.
+  ProcessFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/process/
+      Handler: process.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ReadingsTable
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref RawBucket
+        - DynamoDBWritePolicy:
+            TableName: !Ref ReadingsTable
+      Events:
+        Queue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt IngestQueue.Arn
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+
+  # Creates a SNS topic called AlertTopic:
+  # - subscribes the email defined in “AlertEmail” to receive this alert.
+  # - subscription requires confirmation.
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  # Creates a CloudWatch alarm called DeadLetterAlarm:
+  # - monitors the number of messages in DeadLetterQueue every 300 seconds
+  # - sends an signal in the SNS topic “AlertTopic” whenever there is message in
+  #   the DeadLetterQueue.
+  # - treats no data as no alarm.
+  DeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Messages have landed in the dead-letter queue
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt DeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  # Creates a CloudWatch alarm called IngestErrorsAlarm:
+  # - monitors the number of errors every 900 seconds
+  # - sends an signal in the SNS topic “AlertTopic” whenever there is error in
+  #   the ingestion process
+  # - treats no data as no alarm.
+  IngestErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The ingest Lambda is failing
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref IngestFunction
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+# Exposes the resources after deployment for debugging / monitoring
+# - the S3 bucket name
+# - the DynamoDB table name
+# - the Dead Letter Queue url
+# They will appear in CloudFormation console, SAM deployment output, AWS CLI (
+# describe-stacks).
+Outputs:
+  RawBucketName:
+    Value: !Ref RawBucket
+  ReadingsTableName:
+    Value: !Ref ReadingsTable
+  DeadLetterQueueUrl:
+    Value: !Ref DeadLetterQueue
