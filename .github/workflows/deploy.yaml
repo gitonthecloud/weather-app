@@ -30,6 +30,7 @@ jobs:
         run: |
           echo "Repository: ${{ github.repository }}"
           echo "Ref: ${{ github.ref }}"
+          echo "event=${{ github.event_name }}"
       - name: Verify role ARN secret exists
         run: |
           if [ -z "${{ secrets.AWS_DEPLOY_ROLE_ARN }}" ]; then
