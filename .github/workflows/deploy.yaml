@@ -58,11 +58,9 @@ jobs:
           echo "Role length: ${#ROLE}"
         env:
           ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-      - name: Dump OIDC claims
-        uses: github/actions-oidc-debugger@main
       - uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::770720449903:role/weather-app-github-deploy
           aws-region: ap-southeast-2
       - name: After
         run: aws sts get-caller-identity
