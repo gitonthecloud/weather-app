@@ -46,6 +46,18 @@ jobs:
 
       - name: Before
         run: aws sts get-caller-identity || true
+      - name: Check OIDC variables
+        run: |
+          echo "ACTIONS_ID_TOKEN_REQUEST_URL set?"
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" && echo YES || echo NO
+
+          echo "ACTIONS_ID_TOKEN_REQUEST_TOKEN set?"
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" && echo YES || echo NO
+      - name: Verify role value
+        run: |
+          echo "Role length: ${#ROLE}"
+        env:
+          ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
