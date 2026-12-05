@@ -1,2 +1,250 @@
-# weather-app
-An event-driven data pipeline on AWS that retrieves weather automatically
+# Weather App
+
+[![deploy](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yml/badge.svg)](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yml)
+
+An AWS event-driven data pipeline written in Python with infrastructure defined as code using AWS SAM. It pulls current weather of four Australian cities from the free [Open-Meteo](https://open-meteo.com/) API, stores the raw responses in S3, processes them and store the results into DynamoDB. Ingestion failures are reported as alarms via email. Processing failures are retried,
+and ioslated in a dead-letter queue if still unsuccessful, and notified via email.
+
+The project demonstrates production-style patterns on AWS: decoupled ingestion and processing, idempotent writes, partial batch failure handling, IAM, infrastructure as code
+(AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    EB["EventBridge schedule (every 15 min)"] --> ING["Lambda: ingest"]
+    ING -->|HTTPS| API["Open-Meteo API"]
+    ING -->|raw JSON| S3[("S3 raw bucket")]
+    S3 -->|ObjectCreated notification| Q["SQS queue"]
+    Q -->|batches of up to 10| PROC["Lambda: process"]
+    PROC --> DDB[("DynamoDB readings table")]
+    Q -->|after 3 failed receives| DLQ["Dead-letter queue"]
+    DLQ --> ALARM["CloudWatch alarms"]
+    ING -.->|invocation errors| ALARM
+    ALARM --> SNS["SNS email alert"]
+```
+
+| Stage | AWS service | Role |
+|---|---|---|
+| Schedule | EventBridge | Triggers ingestion every 15 minutes |
+| Ingest | Lambda (Python 3.10, arm64) | Fetches current weather per city and writes the raw API response to S3 |
+| Raw storage | S3 | Partitioned as `raw/dt=YYYY-MM-DD/city-timestamp.json`, encrypted, public access blocked, 30-day lifecycle expiry |
+| Buffer | SQS + dead-letter queue | Receives S3 event notifications, retries failures, isolates bad messages after 3 attempts |
+| Process | Lambda (Python 3.10, arm64) | Validates and transforms each raw file, writes one item per API response |
+| Serving store | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at` |
+| Alerting | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message  |
+
+## Design decisions
+
+- **SQS between S3 and Lambda**
+
+  SQS provides buffering effect by absorbing big influx of received data, preventing the processor from being overwhelmed. It also facilitates automatic retries, meaning one bad file does not block the rest. After a set number of failures (three), the bad message is moved to a dead-letter queue instead of being retried forever.
+  
+- **Partial batch failures**
+
+  The processor reports only the failed message IDs (`ReportBatchItemFailures`), so one bad file in a batch of ten does not cause the other nine to be reprocessed.
+
+  
+- **Idempotent writes**
+
+  The DynamoDB key is city plus observation time, so reprocessing the same file overwrites the same item rather than creating duplicates. This makes at-least-once delivery from SQS and outcome of redelivered messages idempotent.
+  
+- **Failure Notifications**
+
+  If ingestion fails for any one city, the other cities' data are still written. Each failure reaches the error alarm instead of being silently handled.
+
+- **Raw data is kept**
+
+  Storing the raw API response in S3 means the data can be used later for other purposes without re-fetching e.g. replay, debugging, re-processing / re-transformation.
+  
+- **Access Control**
+
+  Access privilege is granted to lambda according to its purpose. Each Lambda receives only the permissions it needs through SAM policy templates (ingestion can write to the bucket; processor can read the bucket and write to the table).
+
+  
+- **Infrastructure as code**
+
+  One SAM template defines all resources, so the stack can be created, updated and deleted repeatably.
+  
+- **No long-lived cloud credentials in CI**
+
+  GitHub Actions authenticates to AWS with OpenID Connect and assumes a role scoped to this repository's `main` branch.
+
+## Tech stack
+
+- **Language:** Python 3.10 (standard library plus `boto3`, which is included in the Lambda runtime)
+- **Infrastructure as code:** AWS SAM / CloudFormation
+- **AWS services:** EventBridge, Lambda, S3, SQS, DynamoDB, CloudWatch, SNS, IAM
+- **Testing:** pytest, moto (AWS mocking)
+- **CI/CD:** GitHub Actions with OIDC
+
+## Repository structure
+
+```
+.
+├── template.yaml                  # SAM template: all AWS resources
+├── pytest.ini
+├── requirements-dev.txt
+├── src/
+│   ├── ingest/ingest.py           # Fetches weather data and writes raw JSON to S3
+│   └── process/process.py         # Transforms raw files and writes to DynamoDB
+├── tests/
+│   └── test_pipeline.py
+└── .github/workflows/deploy.yml   # Test on every push or PR, deploy on main
+```
+
+```
+
+├── pytest.ini
+├── README.md
+├── requirements-dev.txt
+├── src
+│   ├── ingest
+│   │   └── ingester.py
+│   ├── process
+│   │   └── processor.py
+│   └── tests
+│       ├── bad.json
+│       └── test_pipeline.py
+└── template.yaml
+```
+
+## Getting started
+
+### Prerequisites
+
+- An AWS account and credentials configured for the AWS CLI
+- [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+- [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+- Python 3.10
+
+### Running the tests
+
+The tests run offline using moto, so no AWS account is needed.
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest -v
+```
+
+### Deploy
+
+```bash
+sam validate --lint
+sam build
+sam deploy --guided
+```
+
+When prompted, use a lowercase stack name (for example `weather-app`) and the `ap-southeast-2` region, and supply an email address for the `AlertEmail` parameter. Confirm the SNS subscription email that AWS sends, or alarm notifications will not be delivered.
+
+### Verification via manual invocation
+
+Trigger ingestion immediately rather than waiting for the schedule:
+
+```bash
+1. sam remote invoke IngestFunction --stack-name weather-app
+```
+
+Then, inspect each stage:
+
+```bash
+2. aws cloudformation describe-stacks --stack-name weather-app --query 'Stacks[0].Outputs'
+
+3. aws s3 ls s3://BUCKET/raw/ --recursive
+(BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
+
+4. aws dynamodb query --table-name TABLE \
+  --key-condition-expression 'city = :c' \
+  --expression-attribute-values '{":c":{"S":"Melbourne"}}'
+(TABLE is a placeholder. Replace it with ReadingsTableName’s value from stack outputs above)
+
+5. sam logs --stack-name weather-pipeline --name ProcessFunction --tail
+
+6. You should see four raw files, then four rows in the DynamoDB table.
+
+Example item
+{
+  "city": "Melbourne",
+  "observed_at": "2026-12-02T03:15",
+  "temperature_c": 21.4,
+  "humidity_pct": 55,
+  "wind_kmh": 12.3
+}
+```
+
+## Failure handling and operations
+
+| Failure | What happens |
+|---|---|
+| Weather API call fails for one city | The error is logged, the other cities are still written, and the ingest Lambda fails at the end, triggering the ingest error alarm |
+| Raw file is malformed or missing fields | The processor reports that message as failed; SQS retries it up to 3 times, then moves it to the dead-letter queue, which triggers the dead-letter alarm |
+| Duplicate delivery from SQS | Harmless, because writes are idempotent |
+| Other messages in the same batch | Unaffected, because only the failed message IDs are returned for retry |
+
+To see this in action, upload a malformed file and watch the processor logs, the retries, the dead-letter queue and the alarm email:
+
+```bash
+echo '{"city": "broken"}' > bad.json
+aws s3 cp bad.json s3://BUCKET/raw/dt=2026-12-02/bad.json
+aws sqs receive-message --queue-url DEAD_LETTER_QUEUE_URL
+```
+(BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
+
+To replay a fixed message, correct or re-upload the source object in S3, or redrive the dead-letter queue back to the main queue from the SQS console (Start DLQ redrive).
+
+## CI/CD with GitHub Actions
+
+The CI/CD workflow is implemented using GitHub Actions, it is defined in `.github/workflows/deploy.yml`:
+
+**On every push and pull request to `main`:**
+
+1. installs dependencies and runs the test suite.
+
+2. After tests have passed, assumes an AWS role through OIDC
+
+3. Runs `sam build`
+
+4. Runs `sam deploy`.
+
+Required repository secrets: `AWS_DEPLOY_ROLE_ARN` and `ALERT_EMAIL`. The role used for this sandbox project is set to broad permissions (AdministratorAccess) because SAM needs to create IAM roles. This is acceptable as the role's trust policy restricts it to this repository's `main` branch. In a team setting these would be scoped down to the specific resources and actions the stack needs such as
+* AWSCloudFormationFullAccess
+* IAMFullAccess
+* AWSLambda_FullAccess
+* AmazonS3FullAccess
+* AmazonAPIGatewayAdministrator
+* AmazonEC2ContainerRegistryFullAccess
+
+## Cost
+
+At this volume (four cities, every 15 minutes) the billable charges are typically cents per month. If a free tier account is used, it is expected be negligible. A billing alert is recommended for any personal AWS account. This can be set up in `Billing and Cost Management -> Budgets -> Create budget` and once created, go to the `Edit Budget -> Edit Alerts` to add alert to be triggered on condition such as `80% of budgeted amount`.
+
+## Clean up
+
+The bucket must be emptied before the stack can be deleted.
+
+```bash
+aws s3 rm s3://BUCKET --recursive
+sam delete --stack-name weather-pipeline
+```
+(BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
+
+## Future enhancements
+
+- Add **Athena** over the partitioned raw data in S3 for ad hoc SQL.
+- Add **AWS Lambda Powertools** for structured logging, metrics and tracing.
+- Add an **API Gateway + Lambda** endpoint returning the latest reading for a city.
+- At much higher volume, consider the following re-factors: replace the direct S3 trigger with **Kinesis or MSK (Kafka)** and batch writes to the store; setting DynamoDB to on-demand / capacity mode; and setting a Lambda concurrency limit to prevent overwhelming downstream components.
+- Add **DynamoDB TTL** if long-term retention in the table is not needed.
+- Re-implement the infrastructure in **Terraform** for comparison.
+- Narrow the CI deploy role's permissions to privileges on needs basis.
+
+## Data source
+
+Weather data is provided by [Open-Meteo](https://open-meteo.com/) under their terms of use.
+
+## Licence
+
+© 2026 Swee Hing Lee (All rights reserved)
+
+This repository is publicly viewable for portfolio and evaluation purposes only; it is not open source.
