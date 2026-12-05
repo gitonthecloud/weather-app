@@ -1,9 +1,9 @@
 # Weather App
 
-[![deploy](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yml/badge.svg)](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yml)
+[![deploy](https://github.com/gitonthecloud/weather-app/tree/main/.github/workflows/deploy.yaml/badge.svg)](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yml)
 
 An AWS event-driven data pipeline written in Python with infrastructure defined as code using AWS SAM. It pulls current weather of four Australian cities from the free [Open-Meteo](https://open-meteo.com/) API, stores the raw responses in S3, processes them and store the results into DynamoDB. Ingestion failures are reported as alarms via email. Processing failures are retried,
-and ioslated in a dead-letter queue if still unsuccessful, and notified via email.
+and isolated in a dead-letter queue if still unsuccessful, and notified via email.
 
 The project demonstrates production-style patterns on AWS: decoupled ingestion and processing, idempotent writes, partial batch failure handling, IAM, infrastructure as code
 (AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
@@ -24,15 +24,15 @@ flowchart TD
     ALARM --> SNS["SNS email alert"]
 ```
 
-| Stage | AWS service | Role |
-|---|---|---|
-| Schedule | EventBridge | Triggers ingestion every 15 minutes |
-| Ingest | Lambda (Python 3.10, arm64) | Fetches current weather per city and writes the raw API response to S3 |
+| Stage       | AWS service | Role |
+|-------------|---|---|
+| Schedule    | EventBridge | Triggers ingestion every 15 minutes |
+| Ingest      | Lambda (Python 3.10, arm64) | Fetches current weather per city and writes the raw API response to S3 |
 | Raw storage | S3 | Partitioned as `raw/dt=YYYY-MM-DD/city-timestamp.json`, encrypted, public access blocked, 30-day lifecycle expiry |
-| Buffer | SQS + dead-letter queue | Receives S3 event notifications, retries failures, isolates bad messages after 3 attempts |
-| Process | Lambda (Python 3.10, arm64) | Validates and transforms each raw file, writes one item per API response |
-| Serving store | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at` |
-| Alerting | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message  |
+| Buffer      | SQS + dead-letter queue | Receives S3 event notifications, retries failures, isolates bad messages after 3 attempts |
+| Process     | Lambda (Python 3.10, arm64) | Validates and transforms each raw file, writes one item per API response |
+| Store       | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at` |
+| Alerting    | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message  |
 
 ## Design decisions
 
@@ -81,32 +81,19 @@ flowchart TD
 ## Repository structure
 
 ```
-.
-├── template.yaml                  # SAM template: all AWS resources
-├── pytest.ini
-├── requirements-dev.txt
-├── src/
-│   ├── ingest/ingest.py           # Fetches weather data and writes raw JSON to S3
-│   └── process/process.py         # Transforms raw files and writes to DynamoDB
-├── tests/
-│   └── test_pipeline.py
-└── .github/workflows/deploy.yml   # Test on every push or PR, deploy on main
-```
-
-```
-
-├── pytest.ini
+├── pytest.ini        
 ├── README.md
 ├── requirements-dev.txt
 ├── src
-│   ├── ingest
-│   │   └── ingester.py
-│   ├── process
-│   │   └── processor.py
-│   └── tests
-│       ├── bad.json
-│       └── test_pipeline.py
-└── template.yaml
+│   ├── ingest
+│   │   └── ingester.py            # Fetches weather data and writes raw JSON to S3
+│   ├── process
+│   │   └── processor.py           # Transforms raw files and writes to DynamoDB
+│   └── tests
+│       ├── bad.json
+│       └── test_pipeline.py
+├── template.yaml                  # SAM template: all AWS resources
+└── .github/workflows/deploy.yml   # Test on every push or PR, deploy on main
 ```
 
 ## Getting started
