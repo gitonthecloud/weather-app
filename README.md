@@ -1,6 +1,6 @@
 # Weather App
 
-[![deploy](https://github.com/gitonthecloud/weather-app/tree/main/.github/workflows/deploy.yaml/badge.svg)](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yml)
+[![deploy](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yaml/badge.svg)](https://github.com/gitonthecloud/weather-app/actions/workflows/deploy.yaml)
 
 An AWS event-driven data pipeline written in Python with infrastructure defined as code using AWS SAM. It pulls current weather of four Australian cities from the free [Open-Meteo](https://open-meteo.com/) API, stores the raw responses in S3, processes them and store the results into DynamoDB. Ingestion failures are reported as alarms via email. Processing failures are retried,
 and isolated in a dead-letter queue if still unsuccessful, and notified via email.
