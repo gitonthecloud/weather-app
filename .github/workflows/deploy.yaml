@@ -1,6 +1,9 @@
 name: deploy
 
 on:
+  # Allows the workflow to be manually triggered from the Actions tab in GitHub.
+  workflow_dispatch:
+
   push:
     branches: [main]
   pull_request:
