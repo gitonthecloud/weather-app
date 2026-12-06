@@ -31,7 +31,7 @@ flowchart TD
 | Raw storage | S3 | Partitioned as `raw/dt=YYYY-MM-DD/city-timestamp.json`, encrypted, public access blocked, 30-day lifecycle expiry |
 | Buffer      | SQS + dead-letter queue | Receives S3 event notifications, retries failures, isolates bad messages after 3 attempts |
 | Process     | Lambda (Python 3.10, arm64) | Validates and transforms each raw file, writes one item per API response |
-| Store       | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at` |
+| Data Store  | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at` |
 | Alerting    | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message  |
 
 ## Design decisions
@@ -86,9 +86,9 @@ flowchart TD
 ├── requirements-dev.txt
 ├── src
 │   ├── ingest
-│   │   └── ingester.py            # Fetches weather data and writes raw JSON to S3
+│   │   └── ingest.py              # Fetches weather data and writes raw JSON to S3
 │   ├── process
-│   │   └── processor.py           # Transforms raw files and writes to DynamoDB
+│   │   └── process.py             # Transforms raw files and writes to DynamoDB
 │   └── tests
 │       ├── bad.json
 │       └── test_pipeline.py
@@ -140,7 +140,11 @@ Then, inspect each stage:
 
 3. aws s3 ls s3://BUCKET/raw/ --recursive
 (BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
+```
+![S3 overview](assets/S3-overview.jpg)
+![S3 contents](assets/S3-contents.jpg)
 
+```bash
 4. aws dynamodb query --table-name TABLE \
   --key-condition-expression 'city = :c' \
   --expression-attribute-values '{":c":{"S":"Melbourne"}}'
@@ -149,15 +153,11 @@ Then, inspect each stage:
 5. sam logs --stack-name weather-pipeline --name ProcessFunction --tail
 
 6. You should see four raw files, then four rows in the DynamoDB table.
+```
 
-Example item
-{
-  "city": "Melbourne",
-  "observed_at": "2026-12-02T03:15",
-  "temperature_c": 21.4,
-  "humidity_pct": 55,
-  "wind_kmh": 12.3
-}
+![DynamoDB ReadingsTable](assets/DynamoDB_ReadingsTable.jpg)
+
+
 ```
 
 ## Failure handling and operations
@@ -177,6 +177,8 @@ aws s3 cp bad.json s3://BUCKET/raw/dt=2026-12-02/bad.json
 aws sqs receive-message --queue-url DEAD_LETTER_QUEUE_URL
 ```
 (BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
+
+![Email alert](assets/Email_alert.jpg)
 
 To replay a fixed message, correct or re-upload the source object in S3, or redrive the dead-letter queue back to the main queue from the SQS console (Start DLQ redrive).
 
