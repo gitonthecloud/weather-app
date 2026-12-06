@@ -24,15 +24,15 @@ flowchart TD
     ALARM --> SNS["SNS email alert"]
 ```
 
-| Stage       | AWS service | Role                                                                                                              |
-|-------------|---|-------------------------------------------------------------------------------------------------------------------|
-| Schedule    | EventBridge | Triggers ingestion every X minutes, adjustable via GitHub's repository variable, SCHEDULE_MINUTES                 |
-| Ingest      | Lambda (Python 3.10, arm64) | Fetches current weather per city and writes the raw API response to S3                                            |
-| Raw storage | S3 | Partitioned as `raw/dt=YYYY-MM-DD/city-timestamp.json`, encrypted, public access blocked, 30-day lifecycle expiry |
-| Buffer      | SQS + dead-letter queue | Receives S3 event notifications, retries failures, isolates bad messages after 3 attempts                         |
-| Process     | Lambda (Python 3.10, arm64) | Validates and transforms each raw file, writes one item per API response                                          |
-| Data Store  | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at`                                                                      |
-| Alerting    | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message                                                   |
+| Stage       | AWS service | Role                                                                                                                                     |
+|-------------|---|------------------------------------------------------------------------------------------------------------------------------------------|
+| Schedule    | EventBridge | Triggers ingestion every X minutes, adjustable via GitHub's repository variable, SCHEDULE_EXPRESSION. Default value is `rate(30 minutes)`. |
+| Ingest      | Lambda (Python 3.10, arm64) | Fetches current weather per city and writes the raw API response to S3                                                                   |
+| Raw storage | S3 | Partitioned as `raw/dt=YYYY-MM-DD/city-timestamp.json`, encrypted, public access blocked, 30-day lifecycle expiry                        |
+| Buffer      | SQS + dead-letter queue | Receives S3 event notifications, retries failures, isolates bad messages after 3 attempts                                                |
+| Process     | Lambda (Python 3.10, arm64) | Validates and transforms each raw file, writes one item per API response                                                                 |
+| Data Store  | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at`                                                                                             |
+| Alerting    | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message                                                                          |
 
 ## Design decisions
 
