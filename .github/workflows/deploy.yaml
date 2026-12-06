@@ -37,9 +37,12 @@ jobs:
           aws-region: ap-southeast-2
       - run: sam build
 
-      # Pass ScheduleExpression through an environment variable to let shell expand it.
+      # Pass ALERT_EMAIL and SCHEDULE_EXPRESSION through env to let shell expand it.
       # This reduces quoting issues when passing cron expressions.
-      # NOTE: The SCHEDULE_EXPRESSION must be defined as a repository variable in GitHub Actions.
+      # NOTE:
+      # ALERT_EMAIL must be set as a repository secret in GitHub Actions.
+      # SCHEDULE_EXPRESSION must be set as a repository variable
+      # in GitHub Actions as quoted string e.g. "rate(30 minutes)" or "cron(0 0 * * ? *)".
       - run: |
           sam deploy \
           --stack-name weather-app \
