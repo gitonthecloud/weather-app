@@ -37,15 +37,20 @@ jobs:
           aws-region: ap-southeast-2
       - run: sam build
 
+      # Pass ScheduleExpression through an environment variable to let shell expand it.
+      # This reduces quoting issues when passing cron expressions.
       # NOTE: The SCHEDULE_EXPRESSION must be defined as a repository variable in GitHub Actions.
-      - run: >
-          sam deploy
-          --stack-name weather-app
-          --region ap-southeast-2
-          --resolve-s3
-          --capabilities CAPABILITY_IAM
-          --no-confirm-changeset
-          --no-fail-on-empty-changeset
-          --parameter-overrides
-            AlertEmail=${{ secrets.ALERT_EMAIL }}
-            ScheduleExpression="${{ vars.SCHEDULE_EXPRESSION }}"
+      - run: |
+          sam deploy \
+          --stack-name weather-app \
+          --region ap-southeast-2 \
+          --resolve-s3 \
+          --capabilities CAPABILITY_IAM \
+          --no-confirm-changeset \
+          --no-fail-on-empty-changeset \
+          --parameter-overrides \
+            "AlertEmail=$ALERT_EMAIL" \
+            "ScheduleExpression=$SCHEDULE_EXPRESSION"
+        env:
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          SCHEDULE_EXPRESSION: ${{ vars.SCHEDULE_EXPRESSION }}
