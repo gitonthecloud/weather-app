@@ -36,6 +36,10 @@ jobs:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-southeast-2
       - run: sam build
+
+      # Pass ScheduleExpression through an environment variable to let shell expand it.
+      # This reduces quoting issues when passing cron expressions.
+      # NOTE: The SCHEDULE_EXPRESSION must be defined as a repository variable in GitHub Actions.
       - run: >
           sam deploy
           --stack-name weather-app
@@ -45,3 +49,6 @@ jobs:
           --no-confirm-changeset
           --no-fail-on-empty-changeset
           --parameter-overrides AlertEmail=${{ secrets.ALERT_EMAIL }}
+          --parameter-overrides ScheduleExpression="$SCHEDULE_EXPR"
+          env:
+              SCHEDULE_EXPR: ${{ vars.SCHEDULE_EXPRESSION }}

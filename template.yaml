@@ -10,6 +10,11 @@ Parameters:
     Type: String
     Description: Email address for alarm notifications
 
+  ScheduleExpression:
+    Type: String
+    Default: rate(30 minutes)
+    Description: The schedule expression for the weather data pipeline
+
 # Defines shared defaults
 # For each lambda function in the template:
 # - run it with Python 3.12
@@ -162,7 +167,7 @@ Resources:
         Schedule:
           Type: Schedule
           Properties:
-            Schedule: rate(15 minutes)
+            Schedule: !Ref ScheduleExpression
 
   # Defines a lambda function called ProcessFunction:
   # - that resides in src/process directory
