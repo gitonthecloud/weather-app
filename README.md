@@ -141,7 +141,9 @@ Then, inspect each stage:
 3. aws s3 ls s3://BUCKET/raw/ --recursive
 (BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
 ```
+The S3 bucket overview looks like this:
 ![S3 overview](assets/S3-overview.jpg)
+The S3 bucket contents looks like this:
 ![S3 contents](assets/S3-contents.jpg)
 
 ```bash
@@ -154,8 +156,8 @@ Then, inspect each stage:
 
 6. You should see four raw files, then four rows in the DynamoDB table.
 ```
-
-![DynamoDB ReadingsTable](assets/DynamoDB_ReadingsTable.jpg)
+The DynamoDB table looks like this:
+![DynamoDB ReadingsTable](assets/DynamoDB-ReadingsTable.jpg)
 
 
 ```
@@ -178,7 +180,8 @@ aws sqs receive-message --queue-url DEAD_LETTER_QUEUE_URL
 ```
 (BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
 
-![Email alert](assets/Email_alert.jpg)
+The email alert looks like this:
+![Email alert](assets/Email-alert.jpg)
 
 To replay a fixed message, correct or re-upload the source object in S3, or redrive the dead-letter queue back to the main queue from the SQS console (Start DLQ redrive).
 
