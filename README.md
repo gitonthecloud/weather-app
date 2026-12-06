@@ -221,6 +221,66 @@ sam delete --stack-name weather-pipeline
 ```
 (BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
 
+## Troubleshooting
+The following are some ways to troubleshoot the pipeline:
+
+### How to search for errors in AWS
+
+1. Go to CloudWatch -> Log Analytics
+
+2. Under Query scope, select "Log group", enter the name of the log group whose logs were generated
+   by the lambda function that processes the queue
+   e.g. /aws/lambda/weather-app-ProcessFunction-xxxxxxxxxxx
+
+3. In the query editor area (blank text field), enter the following:
+```
+fields @timestamp, @message, @logStream
+| filter @message like /ERROR|Exception|KeyError/
+| sort @timestamp desc
+| limit 100
+```
+4. Click Run
+
+5. In the result list, click on the message to view its details
+
+### How to inspect message in Dead Letter Queue
+```
+aws sqs receive-message --queue-url <dead_letter_queue_url>
+```
+<dead_letter_queue_url> is a placeholder. Replace it with the DeadLetterQueueUrl’s value from stack outputs above.
+
+### How to monitor live logs:
+```
+sam logs --stack-name STACK_NAME --name ProcessFunction --tail
+```
+STACK_NAME is a placeholder. Replace it with the stack name used in the `sam deploy` command above.
+
+### Running a CI/CD pipeline in GitHub Actions
+When running a GitHub Actions workflow, if the following error is encountered:
+```
+Error: Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity
+```
+A possible cause is:
+Incompatible format of "sub" claim between GitHub Actions's and AWS's
+
+GitHub recently changed the format of the "sub" claim in the OIDC token, which is used
+for authentication with AWS. This change has caused issues with assuming roles in AWS
+using GitHub Actions.
+
+The mismatch is:
+GitHub's claim format: repo:gitonthecloud@<actor_id>/weather-app@<repository_id>:ref:refs/heads/main
+AWS's claim format: repo:gitonthecloud/weather-app:ref:refs/heads/main
+
+Fix:
+Ensure that the AWS's IAM role used for OIDC has the following in its trust policy:
+```bash
+"Condition": {
+    "StringLike": {
+        "token.actions.githubusercontent.com:sub": "repo:gitonthecloud@*/weather-app@*:ref:refs/heads/main"
+    }
+}
+```
+
 ## Future enhancements
 
 - Add **Athena** over the partitioned raw data in S3 for ad hoc SQL.
