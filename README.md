@@ -87,19 +87,21 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 ## Repository structure
 
 ```
+├── docs
+│   └── requirements-task-list.txt    # Requirements as a task list
 ├── pytest.ini        
 ├── README.md
 ├── requirements-dev.txt
 ├── src
 │   ├── ingest
-│   │   └── ingest.py              # Fetches weather data and writes raw JSON to S3
+│   │   └── ingest.py                 # Fetches weather data and writes raw JSON to S3
 │   ├── process
-│   │   └── process.py             # Transforms raw files and writes to DynamoDB
+│   │   └── process.py                # Transforms raw files and writes to DynamoDB
 │   └── tests
 │       ├── bad.json
 │       └── test_pipeline.py
-├── template.yaml                  # SAM template: all AWS resources
-└── .github/workflows/deploy.yml   # Test on every push or PR, deploy on main
+├── template.yaml                     # SAM template: all AWS resources
+└── .github/workflows/deploy.yml      # Test on every push or PR, deploy on main
 ```
 
 ## Getting started
