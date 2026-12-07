@@ -5,7 +5,7 @@
 An AWS event-driven data pipeline written in Python with infrastructure defined as code using AWS SAM. It pulls current weather of four Australian cities from the free [Open-Meteo](https://open-meteo.com/) API, stores the raw responses in S3, processes them and store the results into DynamoDB. Ingestion failures are reported as alarms via email. Processing failures are retried,
 and isolated in a dead-letter queue if still unsuccessful, and notified via email.
 
-The project demonstrates production-style patterns on AWS: decoupled ingestion and processing, idempotent writes, partial batch failure handling, IAM, infrastructure as code
+The project demonstrates production-style patterns on AWS: decoupled ingestion and processing, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code
 (AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
 
 ## Architecture
@@ -34,6 +34,12 @@ flowchart TD
 | Data Store  | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at`                                                                                             |
 | Alerting    | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message                                                                          |
 
+## Requirements-driven, AI-assisted development
+
+The requirements were written as a task list (docs/requirements-task-list.txt) and given to Claude as the input for generating the code and tests. All generated output have been reviewed, validated with manual deployment and tested with pytest and moto. Deployment is automated with GitHub Actions on every push to main.
+
+Claude proposed the design decisions shown below and I have reviewed them prior to implementation and validated the actual behaviour with manual tests.
+
 ## Design decisions
 
 - **SQS between S3 and Lambda**
@@ -47,9 +53,9 @@ flowchart TD
   
 - **Idempotent writes**
 
-  The DynamoDB key is city plus observation time, so reprocessing the same file overwrites the same item rather than creating duplicates. This makes at-least-once delivery from SQS and outcome of redelivered messages idempotent.
+  The DynamoDB key is city plus observation time, so reprocessing the same file overwrites the same item rather than creating duplicates. This makes the outcome of redelivered messages idempotent.
   
-- **Failure Notifications**
+- **Failure notifications**
 
   If ingestion fails for any one city, the other cities' data are still written. Each failure reaches the error alarm instead of being silently handled.
 
@@ -59,7 +65,7 @@ flowchart TD
   
 - **Access Control**
 
-  Access privilege is granted to lambda according to its purpose. Each Lambda receives only the permissions it needs through SAM policy templates (ingestion can write to the bucket; processor can read the bucket and write to the table).
+  Access privilege is granted to Lambda according to its purpose. Each Lambda receives only the permissions it needs through SAM policy templates (ingestion can write to the bucket; processor can read the bucket and write to the table).
 
   
 - **Infrastructure as code**
@@ -199,7 +205,7 @@ The CI/CD workflow is implemented using GitHub Actions, it is defined in `.githu
 
 4. Runs `sam deploy`.
 
-Required repository secrets: `AWS_DEPLOY_ROLE_ARN` and `ALERT_EMAIL`. The role used for this sandbox project is set to broad permissions (AdministratorAccess) because SAM needs to create IAM roles. This is acceptable as the role's trust policy restricts it to this repository's `main` branch. In a team setting these would be scoped down to the specific resources and actions the stack needs such as
+Required repository secrets: `AWS_DEPLOY_ROLE_ARN` and `ALERT_EMAIL`. The role used for this sandbox project is set to broad permissions (AdministratorAccess) for simplicity. This is acceptable as the role's trust policy restricts it to this repository's `main` branch. In production, these would be scoped down to the specific resources and actions the stack needs such as
 * AWSCloudFormationFullAccess
 * IAMFullAccess
 * AWSLambda_FullAccess

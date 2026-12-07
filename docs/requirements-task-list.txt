@@ -1,0 +1,5 @@
+Ingest: Scheduled pulls from a public API.
+Store: S3 for raw data and DynamoDB for processed data.
+Process: Python Lambda functions (with batching, retries and a dead-letter queue).
+Operate: CloudWatch logs, metrics and alarms, with least-privilege IAM roles.
+Deliver: infrastructure defined as code (SAM), with tests and GitHub Actions deploying it.
