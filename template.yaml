@@ -3,6 +3,17 @@ Transform: AWS::Serverless-2016-10-31
 Description: Small event-driven weather data pipeline
 
 Parameters:
+  # Set environment e.g. dev, test. Default is nothing, which is treated as production.
+  # Maybe it is better to be explicit for production.
+  # Only need it if deploying multiple stacks in the same AWS account and only add it
+  # to resources that need to be unique across the account.
+  Environment:
+    Type: String
+    Default: ""
+    AllowedValues:
+      - "-dev"
+      - "-test"
+      - ""
 
   # Defines a parameter for receiving alerts in email. Will be prompted for value
   # during deployment.
@@ -134,6 +145,13 @@ Resources:
   ReadingsTable:
     Type: AWS::DynamoDB::Table
     Properties:
+
+      # Enables DynamoDB streams
+      # NEW_IMAGE means that whenever an item is inserted or updated, the DynamoDB
+      # stream record contains the entire item after the change.
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: city
@@ -267,3 +285,10 @@ Outputs:
     Value: !Ref ReadingsTable
   DeadLetterQueueUrl:
     Value: !Ref DeadLetterQueue
+
+  # The Readings stream is for synchronising the PostgreSQL database with DynamoDB table.
+  # Export it so that it is available for other CloudFormation stacks to import.
+  ReadingsStreamArn:
+    Value: !GetAtt ReadingsTable.StreamArn
+    Export:
+      Name: !Sub '${AWS::StackName}-ReadingsStreamArn'
