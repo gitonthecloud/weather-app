@@ -5,8 +5,8 @@
 An AWS event-driven data pipeline written in Python with infrastructure defined as code using AWS SAM. It pulls current weather of four Australian cities from the free [Open-Meteo](https://open-meteo.com/) API, stores the raw responses in S3, processes them and store the results into DynamoDB. Ingestion failures are reported as alarms via email. Processing failures are retried,
 and isolated in a dead-letter queue if still unsuccessful, and notified via email.
 
-The project demonstrates production-style patterns on AWS: decoupled ingestion and processing, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code
-(AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
+The project demonstrates production-style patterns on AWS: decoupled ingestion and processing, API integration, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code
+(AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting. It also demonstrates data streaming to PostgreSQL and SQL analytics.   
 
 ## Architecture
 
@@ -22,6 +22,9 @@ flowchart TD
     DLQ --> ALARM["CloudWatch alarms"]
     ING -.->|invocation errors| ALARM
     ALARM --> SNS["SNS email alert"]
+    subgraph optional["Optional PostgreSQL mirror (postgres/)"]
+      SY -.-> R[(RDS PostgreSQL)]
+    end
 ```
 
 | Stage       | AWS service | Role                                                                                                                                     |
@@ -33,6 +36,7 @@ flowchart TD
 | Process     | Lambda (Python 3.10, arm64) | Validates and transforms each raw file, writes one item per API response                                                                 |
 | Data Store  | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at`                                                                                             |
 | Alerting    | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message                                                                          |
+| Analytics | RDS PostgreSQL | **OPTIONAL** SQL analytics with PostgreSQL |
 
 ## Requirements-driven, AI-assisted development
 
@@ -81,6 +85,7 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 - **Language:** Python 3.10 (standard library plus `boto3`, which is included in the Lambda runtime)
 - **Infrastructure as code:** AWS SAM / CloudFormation
 - **AWS services:** EventBridge, Lambda, S3, SQS, DynamoDB, CloudWatch, SNS, IAM
+- **Optional AWS services:** Amazon RDS for PostgreSQL, DynamoDB Streams
 - **Testing:** pytest, moto (AWS mocking)
 - **CI/CD:** GitHub Actions with OIDC
 
@@ -135,6 +140,11 @@ pytest -v
 ```
 
 ### Deploy
+
+PREREQUISITE (If deploying the Optional PostgreSQL Mirror):
+
+1. The main template enables a DynamoDB stream on `ReadingsTable` and exports its ARN (`<stack-name>-ReadingsStreamArn`). This has no effect on the main pipeline itself but it must be defined so that the optional PostgreSQL stack can import it when it is deployed.
+2. The main stack must be deployed (instructions shown here) BEFORE the postgreSQL stack (refer to ![PostgreSQL deploy](postgres/README.md))
 
 ```bash
 sam validate --lint
@@ -228,7 +238,11 @@ Required repository secrets: `AWS_DEPLOY_ROLE_ARN` and `ALERT_EMAIL`. The role u
 
 ## Cost
 
-At this volume (four cities, every 15 minutes) the billable charges are typically cents per month. If a free tier account is used, it is expected be negligible. A billing alert is recommended for any personal AWS account. This can be set up in `Billing and Cost Management -> Budgets -> Create budget` and once created, go to the `Edit Budget -> Edit Alerts` to add alert to be triggered on condition such as `80% of budgeted amount`.
+Ingestion of four cities's weather data occurs every 15 minutes. At this volume, the billable charges are typically cents per month. If a free tier account is used, it is expected be negligible.
+
+The optional RDS PostgreSQL instance costs roughly USD 18 a month while running. Deploy it to explore the data and delete the stack afterwards.
+
+A billing alert is recommended for any personal AWS account. This can be set up in `Billing and Cost Management -> Budgets -> Create budget` and once created, go to the `Edit Budget -> Edit Alerts` to add alert to be triggered on condition such as `80% of budgeted amount`.
 
 ## Clean up
 
