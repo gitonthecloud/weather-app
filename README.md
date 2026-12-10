@@ -89,6 +89,17 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 ```
 ├── docs
 │   └── requirements-task-list.txt    # Requirements as a task list
+├── LICENSE.txt
+├── postgres                         # Optional PostgreSQL Mirror feature
+│   ├── analytics
+│   │   ├── data                     # Results of analytics queries
+│   │   └── queries.sql              # Queries for analytics
+│   ├── src
+│   │   ├── backfill                 # Backfill from DynamoDB to PostgreSQL
+│   │   ├── init                     # Initialize PostgreSQL
+│   │   ├── query                    # Query runner
+│   │   ├── sync                     # Sync live from DynamoDB to PostgreSQL
+│   └── template.yaml                # SAM template for PostgreSQL
 ├── pytest.ini        
 ├── README.md
 ├── requirements-dev.txt
@@ -100,7 +111,7 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 │   └── tests
 │       ├── bad.json
 │       └── test_pipeline.py
-├── template.yaml                     # SAM template: all AWS resources
+├── template.yaml                     # SAM template for the main stack
 └── .github/workflows/deploy.yml      # Test on every push or PR, deploy on main
 ```
 
