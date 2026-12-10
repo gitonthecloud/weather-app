@@ -17,7 +17,7 @@ flowchart TD
     ING -->|raw JSON| S3[("S3 raw bucket")]
     S3 -->|ObjectCreated notification| Q["SQS queue"]
     Q -->|batches of up to 10| PROC["Lambda: process"]
-    PROC --> DDB[("DynamoDB readings table")]
+    PROC --> DDB[("DynamoDB readings table")] --> DSTRM["DynamoDB Stream"] --> SY[SyncFunction]
     Q -->|after 3 failed receives| DLQ["Dead-letter queue"]
     DLQ --> ALARM["CloudWatch alarms"]
     ING -.->|invocation errors| ALARM
