@@ -156,8 +156,11 @@ Resources:
               Action: rds-db:connect
               Resource: !Sub 'arn:aws:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${Database.DbiResourceId}/${AppDbUser}'
 
-      # This tells AWS to translate a DynamoDB event to a Lambda EventSourceMapping resource, with the Enabled property passed in.
-      # This property determines whether the lambda is active at deploy time. It is useful for making this feature optional.
+      # This tells AWS to translate a DynamoDB event to a Lambda EventSourceMapping resource.
+      # 1. The Event Source Mapping reads the stream's shards continuously
+      # 2. gathers records into a batch.
+      # 3. invokes SyncFunction and passes the batch in as the event argument.
+      # The Enabled property determines whether the lambda is active at deploy time. It is useful for making this feature optional.
       Events:
         ReadingsStream:
           Type: DynamoDB
