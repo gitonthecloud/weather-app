@@ -1,0 +1,265 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Optional PostgreSQL mirror of the weather readings in DynamoDB. Delete this stack after demo; the main pipeline is unaffected.
+
+Parameters:
+
+  # Set environment e.g. dev, test. Default is nothing, which is treated as production.
+  # Maybe it is better to be explicit for production.
+  # Only need it if deploying multiple stacks in the same AWS account and only add it
+  # to resources that need to be unique across the account, e.g. S3 bucket names.
+  Environment:
+    Type: String
+    Default: "-dev"
+    AllowedValues:
+      - "-dev"
+      - "-test"
+      - ""
+
+  MainStackName:
+    Type: String
+    Description: Set this to the name of the deployed weather pipeline stack (the one exporting the stream ARN)
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+
+  # Pick any two subnets in different zones that belong to the same VPC, pass the two subnets as comma-separated-no-space list, pass that VPC's ID as the VpcId parameter. A mismatch between the VPC and the subnets is a common cause of deploy errors.
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets in different Availability Zones, as required by RDS
+
+  MasterPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Admin password, used only by the one-off schema-init function
+  ReadingsTableName:
+    Type: String
+    Description: Name of the DynamoDB table in the main stack (the ReadingsTableName output); used only by the backfill function
+  SyncEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Set to false and redeploy to pause syncing without deleting anything
+  DbName:
+    Type: String
+    Default: weather
+    Description: Use pattern ^[a-zA-Z][a-zA-Z0-9_]{0,127}$ i.e. Start with a letter, contain only letters (a-z, A-Z), digits (0-9), underscore (_)
+  AppDbUser:
+    Type: String
+    Default: app
+    Description: RDS PostgreSQL user name must be in the pattern ^[a-zA-Z][a-zA-Z0-9_]{0,127}$
+  MasterUser:
+    Type: String
+    Default: dbadmin
+    Description: RDS PostgreSQL user name must be in the pattern ^[a-zA-Z][a-zA-Z0-9_]{0,127}$
+  PostgresVersion:
+    Type: String
+    Default: '18'
+    Description: PostgreSQL major version. Older majors are retired for new instances, so update this if the deploy rejects it
+
+Conditions:
+  SyncOn: !Equals [!Ref SyncEnabled, 'true']
+
+Globals:
+  Function:
+    Runtime: python3.10
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 30
+    Environment:
+      Variables:
+        LOG_LEVEL: INFO
+
+Resources:
+
+  # Own security groups so deleting this stack cannot affect the main stack.
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Weather Postgres sync and init Lambdas
+      VpcId: !Ref VpcId
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow Postgres only from the sync and init Lambdas
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref LambdaSecurityGroup
+
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Weather Postgres subnets
+      SubnetIds: !Ref SubnetIds
+
+  # DeletionPolicy Delete: DynamoDB stays the source of truth, so no snapshot is
+  # kept (a kept snapshot keeps billing). Change to Snapshot to keep one.
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub '${AWS::StackName}-db${Environment}'
+      Engine: postgres
+      EngineVersion: !Ref PostgresVersion
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: !Ref DbName
+      MasterUsername: !Ref MasterUser
+      MasterUserPassword: !Ref MasterPassword
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DbSecurityGroup
+      PubliclyAccessible: false
+      MultiAZ: false
+      EnableIAMDatabaseAuthentication: true
+      BackupRetentionPeriod: 1
+      DeletionProtection: false
+
+  # Batches that keep failing are sent here after retries, so one bad record
+  # cannot stall the remaining batches in the shard.
+  # Content format: the stream ARN, shard ID and the range of sequence numbers
+  SyncFailureQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${AWS::StackName}-SyncFailQueue${Environment}'
+      MessageRetentionPeriod: 1209600
+
+  SyncFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-sync${Environment}'
+      CodeUri: src/sync/
+      Handler: sync.handler
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaSecurityGroup
+        SubnetIds: !Ref SubnetIds
+      Environment:
+        Variables:
+          DB_HOST: !GetAtt Database.Endpoint.Address
+          DB_NAME: !Ref DbName
+          DB_USER: !Ref AppDbUser
+
+      # Gives lambda permission to connect to a RDS database as AppDbUser using IAM database authentication inside a VPC.
+      Policies:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: rds-db:connect
+              Resource: !Sub 'arn:aws:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${Database.DbiResourceId}/${AppDbUser}'
+
+      # This tells AWS to translate a DynamoDB event to a Lambda EventSourceMapping resource.
+      # 1. The Event Source Mapping reads the stream's shards continuously
+      # 2. gathers records into a batch.
+      # 3. invokes SyncFunction and passes the batch in as the event argument.
+      # The Enabled property determines whether the lambda is active at deploy time. It is useful for making this feature optional.
+      Events:
+        ReadingsStream:
+          Type: DynamoDB
+          Properties:
+            Stream:
+              Fn::ImportValue: !Sub '${MainStackName}-ReadingsStreamArn'
+            StartingPosition: TRIM_HORIZON
+
+            # Gathers up to 100 stream records or as many in 10 seconds, whichever completes first.
+            BatchSize: 100
+            MaximumBatchingWindowInSeconds: 10
+
+            # Retry fail batch up to 3 times
+            MaximumRetryAttempts: 3
+
+            # split failed batch in half, each half is retried, repeat until only bad record is in the batch.
+            BisectBatchOnFunctionError: true
+
+            Enabled: !If [SyncOn, true, false]
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName": ["INSERT", "MODIFY"]}'
+            DestinationConfig:
+              OnFailure:
+                Type: SQS
+                Destination: !GetAtt SyncFailureQueue.Arn
+
+  # Run once by hand after the database exists (see README / deploy steps).
+  InitSchemaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-init-schema${Environment}'
+      CodeUri: src/init/
+      Handler: init_schema.handler
+      Timeout: 60
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaSecurityGroup
+        SubnetIds: !Ref SubnetIds
+      Environment:
+        Variables:
+          DB_HOST: !GetAtt Database.Endpoint.Address
+          DB_NAME: !Ref DbName
+          DB_USER: !Ref AppDbUser
+          MASTER_USER: !Ref MasterUser
+      Policies:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+
+  # Run by hand to copy readings that existed before the stream was enabled.
+  # Deliberately NOT in the VPC: it scans DynamoDB and hands batches to
+  # SyncFunction (which is in the VPC) through the Lambda API, so no NAT
+  # gateway or VPC endpoint is needed and the upsert logic is not duplicated.
+  BackfillFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-backfill${Environment}'
+      CodeUri: src/backfill/
+      Handler: backfill.handler
+      Timeout: 900
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ReadingsTableName
+          SYNC_FUNCTION_NAME: !Ref SyncFunction
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ReadingsTableName
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SyncFunction
+
+  # Read-only SQL runner for inspecting the private database (see README).
+  QueryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-query${Environment}'
+      CodeUri: src/query/
+      Handler: query.handler
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaSecurityGroup
+        SubnetIds: !Ref SubnetIds
+      Environment:
+        Variables:
+          DB_HOST: !GetAtt Database.Endpoint.Address
+          DB_NAME: !Ref DbName
+          DB_USER: !Ref AppDbUser
+      Policies:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: rds-db:connect
+              Resource: !Sub 'arn:aws:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${Database.DbiResourceId}/${AppDbUser}'
+
+Outputs:
+  DbEndpoint:
+    Value: !GetAtt Database.Endpoint.Address
+  InitSchemaFunctionName:
+    Value: !Ref InitSchemaFunction
+  SyncFailureQueueUrl:
+    Value: !Ref SyncFailureQueue
+  BackfillFunctionName:
+    Value: !Ref BackfillFunction
