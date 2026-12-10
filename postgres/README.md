@@ -226,6 +226,6 @@ At the time of this writing, the RDS instance (`db.t4g.micro`, single-AZ, 20 GB 
 ## Limitations
 
 - Single-AZ, one-day backup retention and no read replicas: a demonstration setup, not a production design.
-- TLS is required but the server certificate is not verified (`sslmode=require`). A production deployment should also use `verify-full` with the RDS CA bundle, as it checks that the server's certificate was issued by a trusted authority (the RDS certificate authority) and that it matches the database's hostname.
+- TLS is required but the server certificate is not verified (`sslmode=require`). A production deployment should use `sslmode=verify-full` with the RDS CA bundle, as it checks that the server's certificate was issued by a trusted authority (the RDS certificate authority) and that it matches the database's hostname.
 - Only INSERT and MODIFY events are replicated; deletes in DynamoDB are not mirrored.
 
