@@ -38,6 +38,9 @@ def _connect():
         return _conn
     host = os.environ["DB_HOST"]
     user = os.environ["DB_USER"]
+
+    # creates IAM auth token locally which signs a request without making any network call,
+    # so no AWS endpoint is needed.
     token = _rds.generate_db_auth_token(DBHostname=host, Port=5432, DBUsername=user)
     _conn = psycopg.connect(
         host=host, port=5432, dbname=os.environ["DB_NAME"], user=user,
