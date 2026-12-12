@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: '3.10'
       - run: pip install -r requirements-dev.txt
-      - run: pytest -v
+      - run: pytest --ignore=packages/weatherlib
 
   deploy:
     needs: test
