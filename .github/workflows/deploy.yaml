@@ -22,6 +22,13 @@ jobs:
         with:
           python-version: '3.10'
       - run: pip install -r requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r src/process/requirements.txt
+          pip install -r postgres/src/sync/requirements.txt  
+
       - run: pytest -v --ignore=packages/weatherlib
 
   deploy:
