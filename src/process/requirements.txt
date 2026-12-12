@@ -1,0 +1,1 @@
+weatherlib @ https://github.com/gitonthecloud/weather-app/releases/download/weatherlib-v0.1.0/weatherlib-0.1.0-py3-none-any.whl
