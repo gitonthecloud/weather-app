@@ -1,6 +1,7 @@
 """Map DynamoDB readings to PostgreSQL rows."""
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 KEY_COLUMNS = ("city", "observed_at")
 VALUE_COLUMNS = ("humidity_pct", "temperature_c", "wind_kmh")

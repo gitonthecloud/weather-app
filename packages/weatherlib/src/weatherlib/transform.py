@@ -5,7 +5,8 @@ Used by main pipeline to convert API payload to DynamoDB item.
 
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from .models import Reading, ValidationError
 

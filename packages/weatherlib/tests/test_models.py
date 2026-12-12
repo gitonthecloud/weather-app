@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+import dataclasses
 import pytest
 
 from weatherlib.models import Reading, ValidationError
@@ -32,5 +33,5 @@ def test_invalid_readings_are_rejected(overrides):
 
 
 def test_reading_is_immutable():
-    with pytest.raises(Exception):
+    with pytest.raises(dataclasses.FrozenInstanceError):
         make().city = "Sydney"
