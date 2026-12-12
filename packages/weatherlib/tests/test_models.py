@@ -1,10 +1,9 @@
+import dataclasses
 from decimal import Decimal
 
-import dataclasses
 import pytest
 
 from weatherlib.models import Reading, ValidationError
-# from ..src.models import Reading, ValidationError
 
 
 def make(**overrides):

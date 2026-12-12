@@ -3,10 +3,10 @@ Convert between the weather API payload, Reading and a DynamoDB item.
 Used by main pipeline to convert API payload to DynamoDB item.
 """
 
+from collections.abc import Mapping
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from collections.abc import Mapping
 
 from .models import Reading, ValidationError
 

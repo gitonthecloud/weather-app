@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 from weatherlib.mapping import ALL_COLUMNS, UPSERT_SQL, row_from_item, row_from_stream_record
-# from ..src.mapping import ALL_COLUMNS, UPSERT_SQL, row_from_item, row_from_stream_record
 
 STREAM_RECORD = {
     "eventName": "INSERT",

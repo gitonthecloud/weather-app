@@ -3,7 +3,6 @@ from decimal import Decimal
 import pytest
 
 from weatherlib.transform import Reading, ValidationError, reading_from_api_payload, to_dynamodb_item
-# from ..src.transform import Reading, ValidationError, reading_from_api_payload, to_dynamodb_item
 
 PAYLOAD = {
     "city": "Melbourne",
