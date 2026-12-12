@@ -8,23 +8,11 @@ import os
 import boto3
 import psycopg
 from boto3.dynamodb.types import TypeDeserializer
+from weatherlib.mapping import UPSERT_SQL, row_from_stream_record
 
 logging.basicConfig()
 log = logging.getLogger()
 log.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
-
-# set to the numeric/text fields of main stack's process.py writes to DynamoDB, and
-# keep schema.sql in sync. 'city' and 'observed_at' are the key columns.
-COLUMNS = ("humidity_pct", "temperature_c", "wind_kmh")
-
-_KEYS = ("city", "observed_at")
-_ALL = _KEYS + COLUMNS
-UPSERT = (
-    f"INSERT INTO weather_observation ({', '.join(_ALL)}) "
-    f"VALUES ({', '.join(['%s'] * len(_ALL))}) "
-    f"ON CONFLICT (city, observed_at) DO UPDATE SET "
-    + ", ".join(f"{c} = EXCLUDED.{c}" for c in COLUMNS)
-)
 
 _deserializer = TypeDeserializer()
 _rds = boto3.client("rds")
@@ -56,14 +44,14 @@ def _to_row(record):
 
 
 def handler(event, context):
-    rows = [_to_row(r) for r in event["Records"] if r["eventName"] in ("INSERT", "MODIFY")]
+    rows = [row_from_stream_record(r) for r in event["Records"] if r["eventName"] in ("INSERT", "MODIFY")]
     if not rows:
         return
     conn = _connect()
     try:
         with conn.transaction():
             with conn.cursor() as cur:
-                cur.executemany(UPSERT, rows)
+                cur.executemany(UPSERT_SQL, rows)
     except Exception:
         # Drop the connection so the retry opens a fresh one, then let Lambda
         # retry/bisect the batch and route it to the failure queue if needed.
