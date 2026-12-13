@@ -6,9 +6,9 @@ An AWS event-driven data pipeline written in Python with infrastructure defined 
 and isolated in a dead-letter queue if still unsuccessful, and notified via email.
 
 The project demonstrates:
-    - Python, library packaging and dependency management (released as a versioned wheel)
-    - Production-style patterns on AWS: decoupled ingestion and processing, API integration, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code (AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
-    - Data streaming to PostgreSQL, SQL analytics
+- Python, library packaging and dependency management (released as a versioned wheel)
+- Production-style patterns on AWS: decoupled ingestion and processing, API integration, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code (AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
+- Data streaming to PostgreSQL, SQL analytics
 
 ## Architecture
 
@@ -91,7 +91,7 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 
   GitHub Actions authenticates to AWS with OpenID Connect and assumes a role scoped to this repository's `main` branch.
 
-## Shared library: weatherlib
+## Python Package: weatherlib
 
 A shared library containing weather data model and utility functions is packaged as a versioned wheel and uploaded to S3. The Lambda functions download the wheel at build time and install it in their deployment package.
 
