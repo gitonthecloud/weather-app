@@ -5,26 +5,37 @@
 An AWS event-driven data pipeline written in Python with infrastructure defined as code using AWS SAM. It pulls current weather of four Australian cities from the free [Open-Meteo](https://open-meteo.com/) API, stores the raw responses in S3, processes them and store the results into DynamoDB. Ingestion failures are reported as alarms via email. Processing failures are retried,
 and isolated in a dead-letter queue if still unsuccessful, and notified via email.
 
-The project demonstrates production-style patterns on AWS: decoupled ingestion and processing, API integration, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code
-(AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting. It also demonstrates data streaming to PostgreSQL and SQL analytics.   
+The project demonstrates:
+    - Python, library packaging and dependency management (released as a versioned wheel)
+    - Production-style patterns on AWS: decoupled ingestion and processing, API integration, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code (AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
+    - Data streaming to PostgreSQL, SQL analytics
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    EB["EventBridge schedule (every X min)"] --> ING["Lambda: ingest"]
+    EB["EventBridge schedule (every 15 min)"] --> ING["Lambda: ingest"]
     ING -->|HTTPS| API["Open-Meteo API"]
     ING -->|raw JSON| S3[("S3 raw bucket")]
     S3 -->|ObjectCreated notification| Q["SQS queue"]
     Q -->|batches of up to 10| PROC["Lambda: process"]
-    PROC --> DDB[("DynamoDB readings table")] --> DSTRM["DynamoDB Stream"] --> SY[SyncFunction]
+    PROC --> DDB[("DynamoDB readings table")]
+    DDB --> DSTRM["DynamoDB Stream"]
     Q -->|after 3 failed receives| DLQ["Dead-letter queue"]
     DLQ --> ALARM["CloudWatch alarms"]
     ING -.->|invocation errors| ALARM
     ALARM --> SNS["SNS email alert"]
-    subgraph optional["Optional PostgreSQL mirror (postgres/)"]
-      SY -.-> R[(RDS PostgreSQL)]
+    subgraph optional["Optional PostgreSQL mirror"]
+      SY["Lambda: sync"]
+      R[("RDS PostgreSQL")]
+      SY -.-> R
     end
+    DSTRM --> SY
+    subgraph lib["packages/weatherlib"]
+      W["weatherlib v0.1.0"]
+    end
+    W -.->|bundled at build time| PROC
+    W -.->|bundled at build time| SY
 ```
 
 | Stage       | AWS service | Role                                                                                                                                     |
@@ -80,12 +91,19 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 
   GitHub Actions authenticates to AWS with OpenID Connect and assumes a role scoped to this repository's `main` branch.
 
+## Shared library: weatherlib
+
+A shared library containing weather data model and utility functions is packaged as a versioned wheel and uploaded to S3. The Lambda functions download the wheel at build time and install it in their deployment package.
+
+See [`packages/weatherlib/README.md`](packages/weatherlib/README.md) for details.
+
 ## Tech stack
 
 - **Language:** Python 3.10 (standard library plus `boto3`, which is included in the Lambda runtime)
 - **Infrastructure as code:** AWS SAM / CloudFormation
 - **AWS services:** EventBridge, Lambda, S3, SQS, DynamoDB, CloudWatch, SNS, IAM
 - **Optional AWS services:** Amazon RDS for PostgreSQL, DynamoDB Streams
+- **Python Package:** Pytest, ruff, hatchling, GitHub CI and Release 
 - **Testing:** pytest, moto (AWS mocking)
 - **CI/CD:** GitHub Actions with OIDC
 
@@ -95,6 +113,17 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 ├── docs
 │   └── requirements-task-list.txt    # Requirements as a task list
 ├── LICENSE.txt
+├── packages                         # Optional PostgreSQL Mirror feature
+│   └── weatherlib                   # Shared library for weather data model and utilities
+│       ├── LICENSE.txt
+│       ├── pyproject.toml
+│       ├── README.md
+│       │── src
+│       │   └─ weatherlib            # package builds from this directory
+│       │      ├── __init__.py       # enables package import, with __version__ attribute
+│       │      └── py.typed          # tells type checker tools that this package is typed
+│       │── tests
+│       └── verify.sh                # verifies that the package can be built and installed
 ├── postgres                         # Optional PostgreSQL Mirror feature
 │   ├── analytics
 │   │   ├── data                     # Results of analytics queries
@@ -144,7 +173,7 @@ pytest -v
 PREREQUISITE (If deploying the Optional PostgreSQL Mirror):
 
 1. The main template enables a DynamoDB stream on `ReadingsTable` and exports its ARN (`<stack-name>-ReadingsStreamArn`). This has no effect on the main pipeline itself but it must be defined so that the optional PostgreSQL stack can import it when it is deployed.
-2. The main stack must be deployed (instructions shown here) BEFORE the postgreSQL stack (refer to ![PostgreSQL deploy](postgres/README.md))
+2. The main stack must be deployed (instructions shown here) BEFORE the postgreSQL stack (refer to ![PostgreSQL -> Deploy](postgres/README.md))
 
 ```bash
 sam validate --lint
@@ -188,8 +217,6 @@ The S3 bucket contents looks like this:
 The DynamoDB table looks like this:
 ![DynamoDB ReadingsTable](assets/DynamoDB-ReadingsTable.jpg)
 
-
-```
 
 ## Failure handling and operations
 
@@ -253,6 +280,10 @@ aws s3 rm s3://BUCKET --recursive
 sam delete --stack-name weather-pipeline
 ```
 (BUCKET is a placeholder. Replace it with RawBucketName’s value from stack outputs above)
+
+NOTE: If the optional PostgreSQL stack was deployed, delete it first before deleting the main stack.
+The optional PostgreSQL runs on a different stack. Therefore, it needs different instructions.
+Refer to (refer to ![PostgreSQL -> Switch it off](postgres/README.md))
 
 ## Troubleshooting
 The following are some ways to troubleshoot the pipeline:
