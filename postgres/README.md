@@ -219,6 +219,12 @@ This stack is designed to be optional. There are two ways to switch it off:
 
 The main pipeline is unaffected by either.
 
+NOTE: The pause option DOES NOT stop billing for the PostgreSQL instance.
+
+What keeps charging
+- The RDS instance: about USD 18 a month on-demand in Sydney which makes up almost all of the cost.
+- Its storage: the 20 GB volume is billed whether or not any data changes. Automated backups are small at one day of retention.
+
 ## Cost
 
 At the time of this writing, the RDS instance (`db.t4g.micro`, single-AZ, 20 GB gp3) cost roughly USD 18 per month on-demand in the Sydney region. The Lambdas, stream reads and failure queue are negligible at current volume. This stack is intended to be deployed for demonstration and deleted afterwards.
