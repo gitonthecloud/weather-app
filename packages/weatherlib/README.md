@@ -18,7 +18,7 @@ Pushing a version tag such as `weatherlib-v0.1.0` runs a release workflow that c
 the package version, builds the wheel and attaches it to a GitHub Release. Each Lambda pins that
 wheel in its `requirements.txt`, so the deployed code uses an exact, released version.
 
-This library is currently used by the main stack's processing lambda (![lambda:process](../src/process/process.py)) and the PostgreSQL sync lambda (![lambda:sync](../postgres/src/sync/sync.py)).
+This library is currently used by the main stack's processing lambda (![lambda:process](../../src/process/process.py)) and the PostgreSQL sync lambda (![lambda:sync](../../postgres/src/sync/sync.py)).
 
 ## Install
 
