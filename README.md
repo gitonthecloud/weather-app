@@ -271,6 +271,11 @@ The optional RDS PostgreSQL instance costs roughly USD 18 a month while running.
 
 A billing alert is recommended for any personal AWS account. This can be set up in `Billing and Cost Management -> Budgets -> Create budget` and once created, go to the `Edit Budget -> Edit Alerts` to add alert to be triggered on condition such as `80% of budgeted amount`.
 
+What doesn't charge
+- The DynamoDB stream: an enabled stream with no consumer, or with a paused one, costs nothing. Lambda's reads from a stream aren't billed.
+- The Lambdas, the failure queue and the security groups: they cost nothing when idle. The init, backfill and query functions only bill when invoked.
+- Networking: the design has no NAT gateway or VPC endpoint, so there's no hourly charge there.
+
 ## Clean up
 
 The bucket must be emptied before the stack can be deleted.
