@@ -146,7 +146,7 @@ See [`packages/weatherlib/README.md`](packages/weatherlib/README.md) for details
 │       ├── bad.json
 │       └── test_pipeline.py
 ├── template.yaml                     # SAM template for the main stack
-└── .github/workflows/deploy.yml      # Test on every push or PR, deploy on main
+└── .github/workflows/deploy.yaml     # Test on every push or PR, deploy on main
 ```
 
 ## Getting started
