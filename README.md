@@ -23,7 +23,6 @@ Shows the latest reading for each city and a temperature history chart, refreshe
 
 ```mermaid
 flowchart TD
-flowchart TD
     EB["EventBridge schedule (every 15 min)"] --> ING["Lambda: ingest"]
     ING -->|HTTPS| OAPI["Open-Meteo API"]
     ING -->|raw JSON| S3[("S3 raw bucket")]
