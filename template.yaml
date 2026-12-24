@@ -272,6 +272,64 @@ Resources:
       AlarmActions:
         - !Ref AlertTopic
 
+  PublicApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 5
+        ThrottlingRateLimit: 2
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/api/
+      Handler: api.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ReadingsTable
+          CITIES: 'Melbourne,Sydney,Brisbane,Perth'
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ReadingsTable
+      Events:
+        Dashboard:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PublicApi
+            Path: /
+            Method: GET
+        Latest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PublicApi
+            Path: /api/latest
+            Method: GET
+        History:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PublicApi
+            Path: /api/history
+            Method: GET
+
+  # Sends alerts if API calls exceeds 1000 in 60 minutes
+  ApiTrafficAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Unusual traffic on the public API
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
 # Exposes the resources after deployment for debugging / monitoring
 # - the S3 bucket name
 # - the DynamoDB table name
@@ -292,3 +350,7 @@ Outputs:
     Value: !GetAtt ReadingsTable.StreamArn
     Export:
       Name: !Sub '${AWS::StackName}-ReadingsStreamArn'
+
+  # execute-api is the AWS API Gateway endpoint domain
+  DashboardUrl:
+    Value: !Sub 'https://${PublicApi}.execute-api.${AWS::Region}.amazonaws.com/'
