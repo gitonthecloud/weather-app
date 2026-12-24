@@ -93,3 +93,61 @@ def test_process_reports_bad_message_only(aws):
 
     result = process.handler(sqs_event(key, message_id='bad-1'), None)
     assert result == {'batchItemFailures': [{'itemIdentifier': 'bad-1'}]}
+
+
+def put_reading(city, observed_at, temp):
+    """Helper to put a reading into the DynamoDB table"""
+    boto3.resource('dynamodb').Table(TABLE).put_item(Item={
+        'city': city,
+        'observed_at': observed_at,
+        'temperature_c': Decimal(str(temp)),
+        'humidity_pct': Decimal('50'),
+        'wind_kmh': Decimal('10'),
+    })
+
+
+def test_api_latest_returns_newest_reading_per_city(aws, monkeypatch):
+    """Test that the /api/latest endpoint returns the latest reading for each city"""
+    import api
+    monkeypatch.setenv('CITIES', 'Melbourne,Sydney')
+    put_reading('Melbourne', '2026-12-02T03:00', 20)
+    put_reading('Melbourne', '2026-12-02T03:15', 21)
+
+    resp = api.handler({'rawPath': '/api/latest'}, None)
+    body = json.loads(resp['body'])
+
+    assert resp['statusCode'] == 200
+    assert [r['observed_at'] for r in body['readings']] == ['2026-12-02T03:15']
+
+
+def test_api_history_is_oldest_first(aws, monkeypatch):
+    """Test that the /api/history endpoint returns readings in ascending order"""
+    import api
+    monkeypatch.setenv('CITIES', 'Melbourne')
+    put_reading('Melbourne', '2026-12-02T03:00', 20)
+    put_reading('Melbourne', '2026-12-02T03:15', 21)
+
+    event = {'rawPath': '/api/history', 'queryStringParameters': {'city': 'Melbourne'}}
+    body = json.loads(api.handler(event, None)['body'])
+
+    assert [r['observed_at'] for r in body['readings']] == [
+        '2026-12-02T03:00',
+        '2026-12-02T03:15',
+    ]
+
+
+def test_api_rejects_unknown_city(aws, monkeypatch):
+    """Test that the /api/history endpoint rejects unknown cities"""
+    import api
+    monkeypatch.setenv('CITIES', 'Melbourne')
+    event = {'rawPath': '/api/history', 'queryStringParameters': {'city': 'Atlantis'}}
+    assert api.handler(event, None)['statusCode'] == 400
+
+
+def test_dashboard_is_served_at_root(aws, monkeypatch):
+    """Test that the dashboard is served at the root path"""
+    import api
+    monkeypatch.setenv('CITIES', 'Melbourne')
+    resp = api.handler({'rawPath': '/'}, None)
+    assert resp['statusCode'] == 200
+    assert 'text/html' in resp['headers']['Content-Type']

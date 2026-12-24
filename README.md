@@ -10,6 +10,15 @@ The project demonstrates:
 - Production-style patterns on AWS: decoupled ingestion and processing, API integration, idempotent writes, partial batch failure handling, least-privilege IAM, infrastructure as code (AWS SAM), automated tests, CI/CD without long-lived credentials (OpenID Connect), and operational alerting.
 - Data streaming to PostgreSQL, SQL analytics
 
+## Live demo
+
+Dashboard: https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/
+
+![Dashboard](assets/Live-demo.jpg)
+
+Shows the latest reading for each city and a temperature history chart, refreshed from DynamoDB (new data every 15 minutes).
+
+
 ## Architecture
 
 ```mermaid
@@ -36,6 +45,9 @@ flowchart TD
     end
     W -.->|bundled at build time| PROC
     W -.->|bundled at build time| SY
+    USER["Browser"] --> HTTP["API Gateway HTTP API (throttled)"]
+    HTTP --> API["Lambda: api (read-only)"]
+    API --> DDB
 ```
 
 | Stage       | AWS service | Role                                                                                                                                     |
@@ -48,6 +60,8 @@ flowchart TD
 | Data Store  | DynamoDB (on-demand) | Partition key `city`, sort key `observed_at`                                                                                             |
 | Alerting    | CloudWatch alarms + SNS | Sends email on any ingest Lambda error or dead-lettered message                                                                          |
 | Analytics | RDS PostgreSQL | **OPTIONAL** SQL analytics with PostgreSQL |
+| Public API | API Gateway (HTTP API) | Serves the dashboard and JSON endpoints, rate-limited |
+| Query | Lambda (Python 3.10, arm64) | Only reads weather data from DynamoDB |
 
 ## Requirements-driven, AI-assisted development
 
@@ -91,18 +105,52 @@ Claude proposed the design decisions shown below and I have reviewed them prior 
 
   GitHub Actions authenticates to AWS with OpenID Connect and assumes a role scoped to this repository's `main` branch.
 
+- **Read-only public access**
+
+  The API function can only read the table (DynamoDBReadPolicy), never write.
+
+- **Throttling and alarming**
+
+  The HTTP API is publicly accessible but is rate-limited, so that the aggressive web crawlers or abusers cannot incur a large bill. CloudWatch alarm is set up to monitor and sends email for unusually high traffic volume.
+
+- **Input validation**
+
+  The city parameter is checked against a fixed list, so nothing user-supplied reaches DynamoDB as a key.
+
+- **Same-origin dashboard**
+
+  Thedashboard page and the API share one domain, so no CORS configuration is needed.
+
+
 ## Python Package: weatherlib
 
 A shared library containing weather data model and utility functions is packaged as a versioned wheel and uploaded to S3. The Lambda functions download the wheel at build time and install it in their deployment package.
 
 See [`packages/weatherlib/README.md`](packages/weatherlib/README.md) for details.
 
+## API
+
+| Route       | Returns                          |
+|-------------|----------------------------------|
+| GET /       | HTML dashboard                   |
+| GET /api/latest | Newest reading for each city |
+| GET /api/history?city=<city_name> | Last 96 readings (about 24 hours) for specified city |
+
+Unknown cities return 400. Responses are cached for 60 seconds.
+
+```bash
+curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
+
+{"readings": [{"temperature_c": 16.0, "humidity_pct": 68.0, "city": "Melbourne", "wind_kmh": 21.2, "observed_at": "2026-12-24T07:30"}, {"humidity_pct": 80.0, "city": "Sydney", "temperature_c": 16.4, "wind_kmh": 28.2, "observed_at": "2026-12-24T07:30"}, {"city": "Brisbane", "temperature_c": 26.8, "humidity_pct": 68.0, "wind_kmh": 11.2, "observed_at": "2026-12-24T07:30"}, {"humidity_pct": 19.0, "temperature_c": 34.9, "city": "Perth", "wind_kmh": 12.5, "observed_at": "2026-12-24T07:30"}]}
+```
+
 ## Tech stack
 
 - **Language:** Python 3.10 (standard library plus `boto3`, which is included in the Lambda runtime)
 - **Infrastructure as code:** AWS SAM / CloudFormation
-- **AWS services:** EventBridge, Lambda, S3, SQS, DynamoDB, CloudWatch, SNS, IAM
+- **AWS services:** EventBridge, Lambda, S3, SQS, DynamoDB, CloudWatch, SNS, IAM, API Gateway (HTTP API)
 - **Optional AWS services:** Amazon RDS for PostgreSQL, DynamoDB Streams
+- **Dashboard:** single-page HTML with vanilla JavaScript and an inline SVG chart
 - **Python Package:** Pytest, ruff, hatchling, GitHub CI and Release 
 - **Testing:** pytest, moto (AWS mocking)
 - **CI/CD:** GitHub Actions with OIDC
@@ -138,6 +186,9 @@ See [`packages/weatherlib/README.md`](packages/weatherlib/README.md) for details
 ├── README.md
 ├── requirements-dev.txt
 ├── src
+│   ├── api
+│   │   ├── api.py                    # API end point
+│   │   └── dashboard.html            # Dashboard page
 │   ├── ingest
 │   │   └── ingest.py                 # Fetches weather data and writes raw JSON to S3
 │   ├── process
@@ -269,7 +320,9 @@ Ingestion of four cities's weather data occurs every 15 minutes. At this volume,
 
 The optional RDS PostgreSQL instance costs roughly USD 18 a month while running. Deploy it to explore the data and delete the stack afterwards.
 
-A billing alert is recommended for any personal AWS account. This can be set up in `Billing and Cost Management -> Budgets -> Create budget` and once created, go to the `Edit Budget -> Edit Alerts` to add alert to be triggered on condition such as `80% of budgeted amount`.
+Unusually high invocations of the public API end point may run up a large bill. A throttle has been set up to keep this in check.
+
+A billing alert is recommended for tracking expenses. This can be set up in `Billing and Cost Management -> Budgets -> Create budget` and once created, go to the `Edit Budget -> Edit Alerts` to add alert to be triggered on condition such as `80% of budgeted amount`.
 
 What doesn't charge
 - The DynamoDB stream: an enabled stream with no consumer, or with a paused one, costs nothing. Lambda's reads from a stream aren't billed.
@@ -278,7 +331,7 @@ What doesn't charge
 
 ## Clean up
 
-The bucket must be emptied before the stack can be deleted.
+The bucket must be emptied before the stack can be deleted. Other resources do not need explicit deletion and should disappear when the main stack is deleted.
 
 ```bash
 aws s3 rm s3://BUCKET --recursive
@@ -354,7 +407,6 @@ Ensure that the AWS's IAM role used for OIDC has the following in its trust poli
 
 - Add **Athena** over the partitioned raw data in S3 for ad hoc SQL.
 - Add **AWS Lambda Powertools** for structured logging, metrics and tracing.
-- Add an **API Gateway + Lambda** endpoint returning the latest reading for a city.
 - At much higher volume, consider the following re-factors: replace the direct S3 trigger with **Kinesis or MSK (Kafka)** and batch writes to the store; setting DynamoDB to on-demand / capacity mode; and setting a Lambda concurrency limit to prevent overwhelming downstream components.
 - Add **DynamoDB TTL** if long-term retention in the table is not needed.
 - Re-implement the infrastructure in **Terraform** for comparison.
