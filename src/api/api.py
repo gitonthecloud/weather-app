@@ -6,8 +6,22 @@ from pathlib import Path
 import boto3
 from boto3.dynamodb.conditions import Key
 
-DASHBOARD = Path(__file__).with_name('dashboard.html').read_text(encoding='utf-8')
+
 MAX_POINTS = 96 # approx 24 hours of 15-minute readings
+
+# Construct a dictionary containing url path as key, a tuple containing file contents and
+# content type, as value. The result is stored in FILES.
+BASE = Path(__file__).parent
+ASSETS = {
+    '/': ('dashboard.html', 'text/html; charset=utf-8'),
+    '/static/style.css': ('static/style.css', 'text/css; charset=utf-8'),
+    '/static/app.js': ('static/app.js', 'text/javascript; charset=utf-8'),
+}
+FILES = {
+    path: ((BASE / name).read_text(encoding='utf-8'), content_type)
+    for path, (name, content_type) in ASSETS.items()
+}
+
 
 
 def cities() -> list[str]:
@@ -59,17 +73,21 @@ def history(table, city) -> list[dict]:
 
 def handler(event, context):
     """lambda function to serve API requests"""
+
+    # rawPath is a field that API Gateway put into the event dictionary
+    # when it invokes this lambda function. So is queryStringParameters.
     path = event.get('rawPath', '/')
     params = event.get('queryStringParameters') or {}
 
-    if path == '/':
+    if path in FILES:
+        body, content_type = FILES[path]
         return {
             'statusCode': 200,
             'headers': {
-                'Content-Type': 'text/html; charset=utf-8',
+                'Content-Type': content_type,
                 'Cache-Control': 'public, max-age=300',
             },
-            'body': DASHBOARD,
+            'body': body,
         }
 
     table = boto3.resource('dynamodb').Table(os.environ['TABLE_NAME'])

@@ -310,6 +310,18 @@ Resources:
             ApiId: !Ref PublicApi
             Path: /api/history
             Method: GET
+        StyleCss:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PublicApi
+            Path: /static/style.css
+            Method: GET
+        AppJs:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PublicApi
+            Path: /static/app.js
+            Method: GET
 
   # Sends alerts if API calls exceeds 1000 in 60 minutes
   ApiTrafficAlarm:

@@ -1,0 +1,78 @@
+/* The colour variables below switch automatically to match the
+   visitor's preferred colour scheme (light or dark). */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1a1a1a;
+  --card: #f3f4f6;
+  --muted: #6b7280;
+  --line: #2563eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111827;
+    --fg: #f3f4f6;
+    --card: #1f2937;
+    --muted: #9ca3af;
+    --line: #60a5fa;
+  }
+}
+
+body {
+  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 1rem;
+}
+
+.card {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 1rem;
+}
+
+.card h2 {
+  margin: 0 0 .5rem;
+  font-size: 1.1rem;
+}
+
+.temp {
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+select {
+  font: inherit;
+  padding: .3rem;
+}
+
+svg {
+  width: 100%;
+  height: auto;
+  background: var(--card);
+  border-radius: 12px;
+}
+
+polyline {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+a {
+  color: var(--line);
+}

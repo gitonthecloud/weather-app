@@ -188,7 +188,10 @@ curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
 ├── src
 │   ├── api
 │   │   ├── api.py                    # API end point
-│   │   └── dashboard.html            # Dashboard page
+│   │   ├── dashboard.html            # Dashboard page
+│   │   └── static
+│   │       └── app.js                # Javascript for the dashboard
+│   │       └── style.css             # CSS for the dashboard
 │   ├── ingest
 │   │   └── ingest.py                 # Fetches weather data and writes raw JSON to S3
 │   ├── process

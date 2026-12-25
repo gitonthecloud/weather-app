@@ -4,23 +4,8 @@
 <meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
 <title>Weather App</title>
-<!--The SVG background automatically changes according to the user's preferred colour scheme.-->
-<style>
-  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1a1a1a; --card:#f3f4f6; --muted:#6b7280; --line:#2563eb; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#111827; --fg:#f3f4f6; --card:#1f2937; --muted:#9ca3af; --line:#60a5fa; }
-  }
-  body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); max-width: 900px; margin: 0 auto; padding: 1.5rem; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
-  .card { background: var(--card); border-radius: 12px; padding: 1rem; }
-  .card h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
-  .temp { font-size: 2rem; font-weight: 600; }
-  .muted { color: var(--muted); font-size: .85rem; }
-  select { font: inherit; padding: .3rem; }
-  svg { width: 100%; height: auto; background: var(--card); border-radius: 12px; }
-  polyline { fill: none; stroke: var(--line); stroke-width: 2; }
-  a { color: var(--line); }
-</style>
+<!-- The API lambda function needs to specify this external CSS path as a different AWS SAM event -->
+<link rel='stylesheet' href='/static/style.css'>
 </head>
 <body>
 <h1>Weather App: live data</h1>
@@ -30,69 +15,7 @@
 <p><select id='city'></select></p>
 <svg id='chart' viewBox='0 0 600 220' role='img' aria-label='Temperature history chart'></svg>
 <p class='muted' id='range'></p>
-<script>
-const cards = document.getElementById('cards');
-const citySelect = document.getElementById('city');
-const chart = document.getElementById('chart');
-const range = document.getElementById('range');
-
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-async function getJson(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(url + ' returned ' + r.status);
-  return r.json();
-}
-
-async function loadLatest() {
-  const data = await getJson('/api/latest');
-  cards.replaceChildren();
-  citySelect.replaceChildren();
-  data.readings.forEach(r => {
-    const c = el('div', 'card');
-    c.append(
-      el('h2', '', r.city),
-      el('div', 'temp', r.temperature_c.toFixed(1) + ' °C'),
-      el('div', 'muted', 'Humidity ' + r.humidity_pct + '% · Wind ' + r.wind_kmh + ' km/h'),
-      el('div', 'muted', 'Observed ' + r.observed_at + ' UTC')
-    );
-    cards.append(c);
-    const o = el('option', '', r.city);
-    o.value = r.city;
-    citySelect.append(o);
-  });
-  if (data.readings.length) loadHistory(citySelect.value);
-  else cards.textContent = 'No data yet. Check back after the next scheduled run.';
-}
-
-async function loadHistory(city) {
-  const data = await getJson('/api/history?city=' + encodeURIComponent(city));
-  const pts = data.readings;
-  chart.replaceChildren();
-  if (pts.length < 2) { range.textContent = 'Not enough data yet.'; return; }
-  const temps = pts.map(p => p.temperature_c);
-  const min = Math.min(...temps), max = Math.max(...temps);
-  const span = (max - min) || 1;
-  const coords = temps.map((temp, idx) => {
-    const x = 20 + (idx / (temps.length - 1)) * 560;
-    const y = 200 - ((temp - min) / span) * 180;
-    return x.toFixed(1) + ',' + y.toFixed(1);
-  }).join(' ');
-
-  <!--  This JavaScript statement creates an SVG <polyline> element, which is used to draw a series of connected straight lines.-->
-  const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-  line.setAttribute('points', coords);
-  chart.append(line);
-  range.textContent = city + ': ' + min.toFixed(1) + ' to ' + max.toFixed(1) + ' °C over the last ' + pts.length + ' readings';
-}
-
-citySelect.addEventListener('change', () => loadHistory(citySelect.value));
-loadLatest().catch(err => { cards.textContent = 'Could not load data: ' + err.message; });
-</script>
+<!-- The API lambda function needs to specify this external script path as a different AWS SAM event -->
+<script src='/static/app.js'></script>
 </body>
 </html>
