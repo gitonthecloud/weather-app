@@ -1,21 +1,21 @@
 <!doctype html>
 <html lang='en'>
 <head>
-<meta charset='utf-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'>
-<title>Weather App</title>
-<!-- The API lambda function needs to specify this external CSS path as a different AWS SAM event -->
-<link rel='stylesheet' href='/static/style.css'>
+    <meta charset='utf-8'>
+    <meta name='viewport' content='width=device-width, initial-scale=1'>
+    <title>Weather App</title>
+    <!-- The API lambda function needs to specify this external CSS path as a different AWS SAM event -->
+    <link rel='stylesheet' href='/static/style.css'>
 </head>
 <body>
-<h1>Weather App: live data</h1>
-<p class='muted'>Event-driven pipeline on AWS (EventBridge, Lambda, S3, SQS, DynamoDB). New data every 15 minutes. Source code: <a href='https://github.com/gitonthecloud/weather-app'>GitHub</a>.</p>
-<div id='cards' class='grid'></div>
-<h2>Temperature history</h2>
-<p><select id='city'></select></p>
-<svg id='chart' viewBox='0 0 600 220' role='img' aria-label='Temperature history chart'></svg>
-<p class='muted' id='range'></p>
-<!-- The API lambda function needs to specify this external script path as a different AWS SAM event -->
-<script src='/static/app.js'></script>
+    <h1>Weather App: live data</h1>
+    <p class='muted'>Event-driven pipeline on AWS (EventBridge, Lambda, S3, SQS, DynamoDB). New data every 15 minutes. Source code: <a href='https://github.com/gitonthecloud/weather-app'>GitHub</a>.</p>
+    <div id='cards' class='grid'></div>
+    <h2>Temperature history</h2>
+    <p><select id='city'></select></p>
+    <svg id='chart' viewBox='0 0 600 220' role='img' aria-label='Temperature history chart'></svg>
+    <p class='muted' id='range'></p>
+    <!-- The API lambda function needs to specify this external script path as a different AWS SAM event -->
+    <script src='/static/app.js'></script>
 </body>
 </html>

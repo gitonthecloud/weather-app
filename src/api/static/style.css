@@ -61,18 +61,40 @@ select {
 }
 
 svg {
+  display: block;
   width: 100%;
   height: auto;
   background: var(--card);
   border-radius: 12px;
 }
-
+ 
 polyline {
   fill: none;
   stroke: var(--line);
   stroke-width: 2;
 }
-
+ 
+.gridline {
+  stroke: var(--muted);
+  stroke-opacity: .25;
+  stroke-width: 1;
+}
+ 
+.axis {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+ 
+.tick,
+.axis-title {
+  fill: var(--muted);
+  font-size: 12px;         /* this ensures text is readable even on phone */
+}
+ 
+.dot {
+  fill: var(--line);
+}
+ 
 a {
   color: var(--line);
 }
