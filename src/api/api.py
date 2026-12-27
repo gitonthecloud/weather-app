@@ -16,7 +16,8 @@ ASSETS = {
     '/': ('dashboard.html', 'text/html; charset=utf-8'),
     '/static/style.css': ('static/style.css', 'text/css; charset=utf-8'),
     '/static/app.js': ('static/app.js', 'text/javascript; charset=utf-8'),
-    '/static/axes.js': ('static/axes.js', 'text/javascript; charset=utf-8')
+    '/static/axes.js': ('static/axes.js', 'text/javascript; charset=utf-8'),
+    '/static/chart.umd.js': ('static/chart.umd.js', 'text/javascript; charset=utf-8')
 }
 FILES = {
     path: ((BASE / name).read_text(encoding='utf-8'), content_type)
