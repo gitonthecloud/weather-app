@@ -37,91 +37,149 @@ const ok = body => ({ ok: true, status: 200, json: async () => body });
 const failure = () => ({ ok: false, status: 500, json: async () => ({}) });
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
-// Loads the real dashboard.html, axes.js and app.js into a fake browser whose fetch() is stubbed.
+// This is a closure function: outer function normalResponses accepts an argument n and returns
+// an inner function that accepts argument url.
+const normalResponses = n => url => ok(url === '/api/latest' ? latest('Melbourne') : history(n));
+
+// Loads the real dashboard.html, axes.js and app.js into a fake browser.
+// // fetch() is stubbed, and Chart.js is replaced by a fake that records
+// how app.js configures it. (jsdom cannot draw on a canvas, and these
+// tests are about our code, not about Chart.js itself.)
 async function openDashboard(respond) {
   const dom = new JSDOM(read('dashboard.html'), { runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
+  const charts = [];
+  const schemeListeners = [];
+
+  window.Chart = class {
+    constructor(canvas, config) {
+      this.canvas = canvas;
+      this.config = config;
+      this.destroyed = false;
+      charts.push(this);
+    }
+ 
+    destroy() {
+      this.destroyed = true;
+    }
+  };
+  window.matchMedia = () => ({ addEventListener: (type, listener) => schemeListeners.push(listener) });
   window.fetch = async url => respond(url);
+ 
   window.eval(read('static/axes.js'));
   window.eval(read('static/app.js'));
   await settle();
-  return window;
+  return { win: window, doc: window.document, charts, schemeListeners };
 }
 
+test('page loads Chart.js, then the helpers, then the app script, in that order', () => {
+  const html = read('dashboard.html');
+  const order = ['/static/chart.umd.js', '/static/axes.js', '/static/app.js'].map(src => html.indexOf(src));
+  assert.ok(order.every(i => i >= 0), 'all three scripts are referenced');
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
 test('renders a card per city and a chart with one dot per reading', async () => {
-  const win = await openDashboard(url => ok(url === '/api/latest' ? latest('Melbourne') : history(8)));
-  const doc = win.document;
+  const { doc, charts } = await openDashboard(normalResponses(8));
 
   assert.equal(doc.querySelectorAll('.card').length, 1);
   assert.match(doc.querySelector('.temp').textContent, /21\.4 °C/);
-  assert.equal(doc.querySelectorAll('#chart circle').length, 8);
-  assert.ok(doc.querySelector('#chart polyline').getAttribute('points'));
-  assert.ok(doc.querySelectorAll('#chart .gridline').length >= 2);
-  assert.ok(doc.querySelectorAll('#chart .tick').length >= 4);
+ 
+  assert.equal(charts.length, 1);
+  const { config, canvas } = charts[0];
+  assert.equal(config.type, 'line');
+  assert.equal(canvas.id, 'chart');
+ 
+  const data = config.data.datasets[0].data;
+  assert.equal(data.length, 8);
+  assert.equal(data[0].x, Date.parse('2026-12-02T03:00Z'));
+  assert.equal(data[0].y, 20);
+  assert.equal(data[7].x, Date.parse('2026-12-02T04:45Z'));
+  assert.equal(data[7].y, 23.5);
 });
 
 test('draws both axes and their titles', async () => {
-  const win = await openDashboard(url => ok(url === '/api/latest' ? latest('Melbourne') : history(8)));
-  const doc = win.document;
-
-  assert.equal(doc.querySelectorAll('#chart line.axis').length >= 2, true);
-  const titles = [...doc.querySelectorAll('#chart .axis-title')].map(t => t.textContent);
-  assert.deepEqual(titles, ['Time (UTC)', 'Temperature (°C)']);
+  const { charts } = await openDashboard(normalResponses(8));
+  const { scales, plugins } = charts[0].config.options;
+ 
+  assert.equal(scales.x.title.text, 'Time (UTC)');
+  assert.equal(scales.y.title.text, 'Temperature (°C)');
+  assert.equal(plugins.legend.display, false);
 });
 
-test('each dot has a tooltip with the temperature and UTC time', async () => {
-  const win = await openDashboard(url => ok(url === '/api/latest' ? latest('Melbourne') : history(4)));
-  const tooltips = [...win.document.querySelectorAll('#chart circle title')].map(t => t.textContent);
-
-  assert.equal(tooltips[0], '20.0 °C at 03:00 UTC');
-  assert.equal(tooltips[3], '21.5 °C at 03:45 UTC');
+test('tooltips show the temperature and the UTC time', async () => {
+  const { charts } = await openDashboard(normalResponses(4));
+  const { callbacks } = charts[0].config.options.plugins.tooltip;
+ 
+  assert.equal(callbacks.title([{ parsed: { x: Date.parse('2026-12-02T03:00Z') } }]), '03:00 UTC');
+  assert.equal(callbacks.label({ parsed: { y: 20 } }), '20.0 °C');
+  assert.equal(callbacks.label({ parsed: { y: 21.456 } }), '21.5 °C');
 });
 
-test('draws the chart at the width of the page and redraws when it is resized', async () => {
-  const win = await openDashboard(url => ok(url === '/api/latest' ? latest('Melbourne') : history(8)));
-  const chart = win.document.getElementById('chart');
-
-  // jsdom has no layout, so clientWidth is 0 and the minimum width of 320 is used.
-  assert.equal(chart.getAttribute('viewBox'), '0 0 320 260');
-
-  Object.defineProperty(chart, 'clientWidth', { value: 700, configurable: true });
-  win.dispatchEvent(new win.Event('resize'));
-
-  assert.equal(chart.getAttribute('viewBox'), '0 0 700 260');
-  assert.equal(win.document.querySelectorAll('#chart circle').length, 8);
+test('the time axis spans the data and ticks fall on round UTC half hours', async () => {
+  const { charts } = await openDashboard(normalResponses(8));
+  const x = charts[0].config.options.scales.x;
+ 
+  assert.equal(x.min, Date.parse('2026-12-02T03:00Z'));
+  assert.equal(x.max, Date.parse('2026-12-02T04:45Z'));
+ 
+  const scale = { ticks: [] };
+  x.afterBuildTicks(scale);
+  const labels = Array.from(scale.ticks, tick => x.ticks.callback(tick.value));
+  assert.deepEqual(labels, ['03:00', '03:30', '04:00', '04:30']);
 });
 
-test('changing city results in request for that city\'s history', async () => {
+
+test('changing the city destroys the old chart and builds a new one', async () => {
   const urls = [];
-  const win = await openDashboard(url => {
+  const { win, doc, charts } = await openDashboard(url => {
     urls.push(url);
     return ok(url === '/api/latest' ? latest('Melbourne', 'Sydney') : history(4));
   });
-
-  const select = win.document.getElementById('city');
+ 
+  const select = doc.getElementById('city');
   select.value = 'Sydney';
   select.dispatchEvent(new win.Event('change'));
   await settle();
-
+ 
   assert.ok(urls.includes('/api/history?city=Melbourne'));
   assert.ok(urls.includes('/api/history?city=Sydney'));
+  assert.equal(charts.length, 2);
+  assert.equal(charts[0].destroyed, true);
+  assert.equal(charts[1].destroyed, false);
 });
 
-test('shows a message when there is not enough history to draw', async () => {
-  const win = await openDashboard(url => ok(url === '/api/latest' ? latest('Melbourne') : history(1)));
 
-  assert.equal(win.document.getElementById('range').textContent, 'Not enough data yet.');
-  assert.equal(win.document.querySelectorAll('#chart circle').length, 0);
+test('rebuilds the chart when the visitor switches between light and dark mode', async () => {
+  const { charts, schemeListeners } = await openDashboard(normalResponses(8));
+ 
+  assert.equal(schemeListeners.length, 1);
+  schemeListeners[0]();
+ 
+  assert.equal(charts.length, 2);
+  assert.equal(charts[0].destroyed, true);
 });
+
+
+test('shows a message and draws no chart when there is not enough history', async () => {
+  const { doc, charts } = await openDashboard(normalResponses(1));
+ 
+  assert.equal(doc.getElementById('range').textContent, 'Not enough data yet.');
+  assert.equal(charts.length, 0);
+});
+
 
 test('shows a message when there is no data at all', async () => {
-  const win = await openDashboard(() => ok({ readings: [] }));
-
-  assert.match(win.document.getElementById('cards').textContent, /No data yet/);
+  const { doc, charts } = await openDashboard(() => ok({ readings: [] }));
+ 
+  assert.match(doc.getElementById('cards').textContent, /No data yet/);
+  assert.equal(charts.length, 0);
 });
+
 
 test('shows an error message when the API fails', async () => {
-  const win = await openDashboard(() => failure());
-
-  assert.match(win.document.getElementById('cards').textContent, /Could not load data/);
+  const { doc } = await openDashboard(() => failure());
+ 
+  assert.match(doc.getElementById('cards').textContent, /Could not load data/);
 });
+

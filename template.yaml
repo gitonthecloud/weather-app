@@ -328,6 +328,12 @@ Resources:
             ApiId: !Ref PublicApi
             Path: /static/axes.js
             Method: GET
+        ChartJs:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PublicApi
+            Path: /static/chart.umd.js
+            Method: GET
 
   # Sends alerts if API calls exceeds 1000 in 60 minutes
   ApiTrafficAlarm:
