@@ -150,7 +150,7 @@ curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
 - **Infrastructure as code:** AWS SAM / CloudFormation
 - **AWS services:** EventBridge, Lambda, S3, SQS, DynamoDB, CloudWatch, SNS, IAM, API Gateway (HTTP API)
 - **Optional AWS services:** Amazon RDS for PostgreSQL, DynamoDB Streams
-- **Dashboard:** single-page HTML with vanilla JavaScript and a Chart.js rendered graph
+- **Front-end:** HTML, JavaScript, CSS, Chart.js (vendored)
 - **Python Package:** Pytest, ruff, hatchling, GitHub CI and Release 
 - **Testing:** pytest, moto (AWS mocking)
 - **CI/CD:** GitHub Actions with OIDC
