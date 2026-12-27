@@ -210,7 +210,10 @@ curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
 │   ├── test_pipeline.py
 |   └── test_process.py
 ├── template.yaml                     # SAM template for the main stack
-└── .github/workflows/deploy.yaml     # Test on every push or PR, deploy on main
+└── .github/workflows
+            ├── deploy.yaml              # Test on every push or PR, deploy on main
+            ├── weatherlib-ci.yaml       # CI for weatherlib package
+            └── weatherlib-release.yaml  # Release for weatherlib package
 ```
 
 ## Getting started
