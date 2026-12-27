@@ -26,7 +26,9 @@ function timeTicks(t0, t1) {
   const steps = [0.5, 1, 2, 3, 4, 6, 12, 24].map(h => h * HOUR);
   const step = steps.find(s => (t1 - t0) / s <= 6) || 24 * HOUR;
   const ticks = [];
-  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) ticks.push(t);
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+    ticks.push(t);
+  }
   return ticks;
 }
 

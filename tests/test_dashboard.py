@@ -11,9 +11,11 @@ def test_dashboard_is_served_at_root(aws, monkeypatch):
 def test_dashboard_static_assets_are_served(aws, monkeypatch):
     monkeypatch.setenv('CITIES', 'Melbourne')
     css = api.handler({'rawPath': '/static/style.css'}, None)
-    js = api.handler({'rawPath': '/static/app.js'}, None)
+    axesjs = api.handler({'rawPath': '/static/axes.js'}, None)
+    appjs = api.handler({'rawPath': '/static/app.js'}, None)
     assert css['statusCode'] == 200 and 'text/css' in css['headers']['Content-Type']
-    assert js['statusCode'] == 200 and 'javascript' in js['headers']['Content-Type']
+    assert axesjs['statusCode'] == 200 and 'javascript' in axesjs['headers']['Content-Type']
+    assert appjs['statusCode'] == 200 and 'javascript' in appjs['headers']['Content-Type']
 
 
 def test_dashboard_references_only_assets_the_api_serves(aws, monkeypatch):

@@ -14,13 +14,16 @@
     <div id='cards' class='grid'></div>
     <h2>Temperature history</h2>
     <p><select id='city'></select></p>
-    <svg id='chart' viewBox='0 0 600 220' role='img' aria-label='Temperature history chart'></svg>
+    <div class="chart-wrap">
+      <canvas id="chart" role="img" aria-label="Temperature history chart"></canvas>
+    </div>
     <p class='muted' id='range'></p>
 
     <!--
     The API lambda function needs to specify these external script paths as different AWS SAM events.
     The order is IMPORTANT: app.js MUST BE LAST.
     -->
+    <script src='/static/chart.umd.js' defer></script>
     <script src='/static/axes.js'></script>
     <script src='/static/app.js'></script>
 </body>

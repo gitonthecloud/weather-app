@@ -30,7 +30,14 @@ body {
 
 .grid {
   display: grid;
+
+  /*
+  A responsive grid layout that automatically creates as many columns as can fit within
+  the container, each at least 190px wide, and distribute the remaining space equally.
+  This is an alternative approach to defining @media queries.
+  */
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  
   gap: 1rem;
 }
 
@@ -60,40 +67,16 @@ select {
   padding: .3rem;
 }
 
-svg {
-  display: block;
-  width: 100%;
-  height: auto;
+
+.chart-wrap {
+  position: relative;
+  height: 300px;
   background: var(--card);
   border-radius: 12px;
+  padding: .75rem;
+  box-sizing: border-box;
 }
- 
-polyline {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 2;
-}
- 
-.gridline {
-  stroke: var(--muted);
-  stroke-opacity: .25;
-  stroke-width: 1;
-}
- 
-.axis {
-  stroke: var(--muted);
-  stroke-width: 1;
-}
- 
-.tick,
-.axis-title {
-  fill: var(--muted);
-  font-size: 12px;         /* this ensures text is readable even on phone */
-}
- 
-.dot {
-  fill: var(--line);
-}
+
  
 a {
   color: var(--line);
