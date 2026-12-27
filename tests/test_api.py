@@ -1,5 +1,7 @@
 import json
 import api
+import re
+from pathlib import Path
 from helper import put_reading
 
 
@@ -36,3 +38,15 @@ def test_api_rejects_unknown_city(aws, monkeypatch):
     monkeypatch.setenv('CITIES', 'Melbourne')
     event = {'rawPath': '/api/history', 'queryStringParameters': {'city': 'Atlantis'}}
     assert api.handler(event, None)['statusCode'] == 400
+
+
+def test_unknown_and_traversal_paths_return_404(aws, monkeypatch):
+    monkeypatch.setenv('CITIES', 'Melbourne')
+    for path in ['/static/abcdef.txt', '/static/../api.py', '/nope']:
+        assert api.handler({'rawPath': path}, None)['statusCode'] == 404
+
+
+def test_every_served_asset_has_an_http_api_route():
+    template = (Path(__file__).parent.parent / 'template.yaml').read_text()
+    for path in api.FILES:
+        assert re.search(rf'^\s*Path: {re.escape(path)}\s*$', template, re.M), path
