@@ -150,7 +150,7 @@ curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
 - **Infrastructure as code:** AWS SAM / CloudFormation
 - **AWS services:** EventBridge, Lambda, S3, SQS, DynamoDB, CloudWatch, SNS, IAM, API Gateway (HTTP API)
 - **Optional AWS services:** Amazon RDS for PostgreSQL, DynamoDB Streams
-- **Dashboard:** single-page HTML with vanilla JavaScript and an inline SVG chart
+- **Dashboard:** single-page HTML with vanilla JavaScript and a Chart.js rendered graph
 - **Python Package:** Pytest, ruff, hatchling, GitHub CI and Release 
 - **Testing:** pytest, moto (AWS mocking)
 - **CI/CD:** GitHub Actions with OIDC
@@ -161,6 +161,9 @@ curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
 ├── docs
 │   └── requirements-task-list.txt    # Requirements as a task list
 ├── LICENSE.txt
+├── chart.LICENSE.txt                # LICENSE of Chart.js library
+├── package.json                     # for unit testing of dashboard
+├── package-lock.json
 ├── packages                         # Optional PostgreSQL Mirror feature
 │   └── weatherlib                   # Shared library for weather data model and utilities
 │       ├── LICENSE.txt
@@ -192,6 +195,7 @@ curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
 │   │   └── static
 │   │       ├── app.js                # Javascript for the dashboard
 │   │       ├── axes.js               # axes functions
+│   │       ├── chart.umd.js          # Chart.js library
 │   │       └── style.css             # CSS for the dashboard
 │   ├── ingest
 │   │   └── ingest.py                 # Fetches weather data and writes raw JSON to S3
