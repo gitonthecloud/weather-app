@@ -190,15 +190,25 @@ curl -s https://6ey9p3nyoa.execute-api.ap-southeast-2.amazonaws.com/api/latest
 │   │   ├── api.py                    # API end point
 │   │   ├── dashboard.html            # Dashboard page
 │   │   └── static
-│   │       └── app.js                # Javascript for the dashboard
+│   │       ├── app.js                # Javascript for the dashboard
+│   │       ├── axes.js               # axes functions
 │   │       └── style.css             # CSS for the dashboard
 │   ├── ingest
 │   │   └── ingest.py                 # Fetches weather data and writes raw JSON to S3
 │   ├── process
 │   │   └── process.py                # Transforms raw files and writes to DynamoDB
-│   └── tests
-│       ├── bad.json
-│       └── test_pipeline.py
+├── tests
+│   ├── bad.json
+|   ├── conftest.py                   # Pytest default set-up
+|   ├── helper.py                     # Pytest helper functions
+|   ├── js
+|   |   ├── axes.test.js
+|   |   └── dashboard.test.js
+|   ├── test_api.py
+|   ├── test_dashboard.py
+|   ├── test_ingest.py
+│   ├── test_pipeline.py
+|   └── test_process.py
 ├── template.yaml                     # SAM template for the main stack
 └── .github/workflows/deploy.yaml     # Test on every push or PR, deploy on main
 ```
