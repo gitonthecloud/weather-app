@@ -29,6 +29,12 @@ jobs:
           pip install -r src/process/requirements.txt
           pip install -r postgres/src/sync/requirements.txt  
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+
       - run: pytest -v --ignore=packages/weatherlib
 
   deploy:
