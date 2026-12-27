@@ -4,6 +4,7 @@
     <meta charset='utf-8'>
     <meta name='viewport' content='width=device-width, initial-scale=1'>
     <title>Weather App</title>
+
     <!-- The API lambda function needs to specify this external CSS path as a different AWS SAM event -->
     <link rel='stylesheet' href='/static/style.css'>
 </head>
@@ -15,7 +16,12 @@
     <p><select id='city'></select></p>
     <svg id='chart' viewBox='0 0 600 220' role='img' aria-label='Temperature history chart'></svg>
     <p class='muted' id='range'></p>
-    <!-- The API lambda function needs to specify this external script path as a different AWS SAM event -->
+
+    <!--
+    The API lambda function needs to specify these external script paths as different AWS SAM events.
+    The order is IMPORTANT: app.js MUST BE LAST.
+    -->
+    <script src='/static/axes.js'></script>
     <script src='/static/app.js'></script>
 </body>
 </html>
