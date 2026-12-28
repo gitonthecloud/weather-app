@@ -27,13 +27,20 @@ function el(tag, cls, text) {
 
 // Chart.js draws on a canvas, which CSS variables can't reach, so read the current colours here.
 function cssVar(name) {
+  // getComputedStyle allows javascript to access computed CSS values from DOM
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
 
 function destroyChart() {
   if (chart) {
+
+    // Chart.js records which canvas each chart is bound to. Recreating a new Chart object
+    // with a canvas that already has a bound chart will result in
+    // "Canvas is already in use" error.
+    // Destroying the chart allows the existing canvas element to be used with a new chart.
     chart.destroy();
+
     chart = null;
   }
 }
@@ -51,16 +58,22 @@ function destroyChart() {
 //     }, ...
 // ]}
 function drawChart(pts) {
-  destroyChart(); // clear chart for new draw
-
   const muted = cssVar('--muted');
   const line = cssVar('--line');
-  const gridColor = 'rgba(128, 128, 128, 0.25)';
+  const gridColor = 'rgba(128, 128, 128, 0.25)';  // grid line color that works in light and dark mode
+
+  // extract temperature and recorded time out of weather data readings
   const points = pts.map(p => ({ x: Date.parse(p.observed_at + 'Z'), y: p.temperature_c }));
+  
   const t0 = points[0].x;
   const t1 = points[points.length - 1].x;
- 
+
+  // clear chart for new draw
+  destroyChart();
+
+  // Create new Chart.js object
   chart = new Chart(canvas, {
+    // draw straight segments between points
     type: 'line',
     data: {
       datasets: [{
@@ -69,19 +82,24 @@ function drawChart(pts) {
         borderColor: line,
         backgroundColor: line,
         borderWidth: 2,
-        pointRadius: 2.5,
-        pointHoverRadius: 5,
-        tension: 0,
+        pointRadius: 2.5,            // one dot per temperature point ...
+        pointHoverRadius: 5,         // ... grows when hovered
+        tension: 0,                  // turns off curve smoothing
       }],
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
+      responsive: true,               // follows chart-wrap CSS and resizes canvas automatically
+      maintainAspectRatio: false,     // ... with no aspect ratio
+      animation: false,               // chart appears at once
+
+      // this means pointer does not have to land on the dot, tooltip finds the nearest reading
+      // on x-axis and paints it on the canvas, and works with touch screen too.
       interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      
       plugins: {
-        legend: { display: false },
+        legend: { display: false },   // not needed because there is only one line
         tooltip: {
+          // shows temperature and recorded time in tooltip
           callbacks: {
             title: items => hhmm(items[0].parsed.x) + ' UTC',
             label: item => item.parsed.y.toFixed(1) + ' °C',
@@ -91,12 +109,18 @@ function drawChart(pts) {
       scales: {
         x: {
           type: 'linear',
-          min: t0,
-          max: t1,
+          min: t0,   // set these to first point ...
+          max: t1,   // ... and last point so that the graph line spans the canvas width
+          
           title: { display: true, text: 'Time (UTC)', color: muted },
+
+          // Use callback to convert each time value (result of timeTicks()) into hh:mm label
           ticks: { color: muted, callback: value => hhmm(value) },
+          
           grid: { color: gridColor },
-          // Use round UTC hours for the x-axis tick marks instead of Chart.js's default numeric steps.
+
+          // Chart.js builds a default numeric step but need a time scale for this chart. So,
+          // use afterBuildTicks to replace it with the custom rounded UTC tick marks.
           afterBuildTicks: scale => { scale.ticks = timeTicks(t0, t1).map(value => ({ value })); },
         },
         y: {
@@ -156,8 +180,9 @@ async function loadLatest() {
 
 
 
-// Get historical readings for the specified city and draw a plain temperature SVG line graph
-async function loadHistory(city, withScale=true) {
+// Get historical readings for the specified city and draw a temperature history chart
+// using Chart.js
+async function loadHistory(city) {
   const data = await getJson('/api/history?city=' + encodeURIComponent(city));
   const pts = data.readings;
 

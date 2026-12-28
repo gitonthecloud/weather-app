@@ -42,7 +42,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 const normalResponses = n => url => ok(url === '/api/latest' ? latest('Melbourne') : history(n));
 
 // Loads the real dashboard.html, axes.js and app.js into a fake browser.
-// // fetch() is stubbed, and Chart.js is replaced by a fake that records
+// fetch() is stubbed, and Chart.js is replaced by a fake that records
 // how app.js configures it. (jsdom cannot draw on a canvas, and these
 // tests are about our code, not about Chart.js itself.)
 async function openDashboard(respond) {
@@ -63,7 +63,16 @@ async function openDashboard(respond) {
       this.destroyed = true;
     }
   };
+
+  // Replaces browser's matchMedia with a stub function that
+  // a. takes no argument
+  // b. returns a single Javascript object with one method, addEventListener which just
+  //    collects the functions it was given into the schemeListeners array.
+  // c. when dashboard.html is loaded, it calls app.js which in turn calls a 'change'
+  //    event listener for color-scheme handler. This is the function that ends up in
+  //    the schemeListeners array.
   window.matchMedia = () => ({ addEventListener: (type, listener) => schemeListeners.push(listener) });
+  
   window.fetch = async url => respond(url);
  
   window.eval(read('static/axes.js'));
@@ -152,9 +161,9 @@ test('changing the city destroys the old chart and builds a new one', async () =
 
 test('rebuilds the chart when the visitor switches between light and dark mode', async () => {
   const { charts, schemeListeners } = await openDashboard(normalResponses(8));
- 
+
   assert.equal(schemeListeners.length, 1);
-  schemeListeners[0]();
+  schemeListeners[0]();  // Calls the color-scheme handler
  
   assert.equal(charts.length, 2);
   assert.equal(charts[0].destroyed, true);
